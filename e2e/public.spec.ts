@@ -87,7 +87,7 @@ test('public assets are available and the landing page fits a phone', async ({ p
   const menu = page.getByRole('button', { name: 'Menu' });
   await menu.click();
   const navigation = page.getByRole('dialog');
-  await expect(navigation.getByRole('link', { name: 'Try it' })).toBeFocused();
+  await expect(navigation.getByRole('link', { name: 'Fill a form' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(navigation).toBeHidden();
   await expect(menu).toBeFocused();
