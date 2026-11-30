@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { openPanel, test } from './extension';
+import { expect, openPanel, test } from './extension';
 import { closeServer, listen, serveFixtures } from './server';
 
 const root = resolve(import.meta.dirname, '..');
@@ -11,6 +11,35 @@ const image = (name: string) => resolve(root, 'docs/images', `${name}.png`);
 const landing = pathToFileURL(resolve(root, 'apps/landing/index.html')).href;
 
 test.beforeAll(() => mkdir(resolve(root, 'docs/images'), { recursive: true }));
+
+test('sample cards', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 520 });
+  for (const name of ['aadhaar', 'pan', 'aadhaar-injected']) {
+    const file = (type: string) => resolve(root, 'fixtures/cards', `${name}.${type}`);
+    await page.goto(pathToFileURL(file('html')).href);
+    await page.locator('.card').screenshot({ path: file('png') });
+  }
+});
+
+test('cards', async ({ context, extensionId }) => {
+  const bank = await serveFixtures();
+  const page = await context.newPage();
+  await page.goto(`${bank.origin}/cards.html`);
+  const panel = await openPanel(context, extensionId, page);
+  await panel.page.setViewportSize({ width: 400, height: 860 });
+  await panel.page.getByRole('tab', { name: 'Cards' }).click();
+  for (const name of ['aadhaar', 'pan']) {
+    await panel.page.getByLabel('Image of a card').setInputFiles(resolve(root, `fixtures/cards/${name}.png`));
+    await panel.page.getByRole('button', { name: 'Add card' }).click();
+  }
+  await expect(panel.page.getByRole('listitem').filter({ hasText: 'PAN' })).toBeVisible();
+  const check = (question: Record<string, unknown>) => panel.send({ type: 'check', tabId: panel.tabId, question });
+  await check({ name: 'same_name', a: '[[PERSON_1]]', b: '[[PERSON_2]]' });
+  for (const years of [60, 30, 45, 38]) await check({ name: 'age_at_least', a: '[[BIRTH_DATE_1]]', years });
+  await panel.page.waitForTimeout(900);
+  await panel.page.screenshot({ path: image('cards') });
+  await bank.close();
+});
 
 test('website', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 820 });

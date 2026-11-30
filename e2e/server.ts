@@ -12,7 +12,7 @@ export interface FixtureServer {
 }
 
 /** Serves fixtures/pages on a random loopback port. "/x.js" is bundled from "x.tsx". */
-export async function serveFixtures(host = '127.0.0.1'): Promise<FixtureServer> {
+export async function serveFixtures(host = '127.0.0.1', port = 0): Promise<FixtureServer> {
   const server = createServer((req, res) => {
     const name = new URL(req.url ?? '/', 'http://x').pathname.slice(1);
     respond(name).then(
@@ -20,7 +20,7 @@ export async function serveFixtures(host = '127.0.0.1'): Promise<FixtureServer> 
       () => res.writeHead(404).end(),
     );
   });
-  await listen(server, host);
+  await listen(server, host, port);
   return {
     origin: `http://${host}:${(server.address() as AddressInfo).port}`,
     close: () => closeServer(server),
@@ -41,8 +41,8 @@ async function respond(name: string): Promise<{ type: string; body: string | Uin
   return { type: 'text/javascript; charset=utf-8', body: result.outputFiles[0]!.contents };
 }
 
-export function listen(server: Server, host = '127.0.0.1'): Promise<void> {
-  return new Promise((done) => server.listen(0, host, done));
+export function listen(server: Server, host = '127.0.0.1', port = 0): Promise<void> {
+  return new Promise((done) => server.listen(port, host, done));
 }
 
 export function closeServer(server: Server): Promise<void> {

@@ -124,11 +124,13 @@ test('public panel keeps its tab views mounted and supports arrow-key navigation
   await page.keyboard.press('Shift+Tab');
   await expect(agent).toBeFocused();
   await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Cards' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
   const ledger = page.getByRole('tab', { name: 'Ledger' });
   await expect(ledger).toBeFocused();
   await expect(ledger).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tabpanel', { name: 'Ledger' })).toBeVisible();
-  await expect(page.locator('[role="tabpanel"]')).toHaveCount(4);
+  await expect(page.locator('[role="tabpanel"]')).toHaveCount(5);
   await page.keyboard.press('Home');
   await expect(page.getByLabel('Task')).toHaveValue('Check the form');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);

@@ -10,6 +10,7 @@
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck && tsc --noEmit -p e2e/tsconfig.json",
     "e2e": "playwright test",
+    "demo": "node fixtures/serve.mjs",
     "screenshots": "playwright test --config playwright.shots.config.ts",
     "check": "pnpm typecheck && pnpm test && pnpm build && pnpm e2e"
   },
