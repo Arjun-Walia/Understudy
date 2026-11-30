@@ -22,7 +22,7 @@ export interface VaultEntry {
 
 export type RehydrateResult =
   | { ok: true; text: string }
-  | { ok: false; reason: 'origin_mismatch' | 'needs_consent'; token: string };
+  | { ok: false; reason: 'origin_mismatch' | 'needs_consent' | 'wrong_field'; token: string };
 
 export interface RehydrateContext {
   origin: string;

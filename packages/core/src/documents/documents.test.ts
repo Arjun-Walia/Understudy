@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseBirthDate, parseDocument } from './documents';
+import { parseBirthDate } from './dates';
+import { parseDocument } from './documents';
 
 const TODAY = new Date(2026, 10, 30);
 const aadhaar = { name: 'Asha Verma', birth_date: '04/02/1994', number: '234123412346' };

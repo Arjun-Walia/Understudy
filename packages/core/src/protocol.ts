@@ -1,6 +1,7 @@
 import { LEAK_LIMIT } from './checks/budget';
 import { checkResultSchema, questionSchema } from './checks/questions';
 import { DOCUMENT_FIELDS, DOCUMENT_TYPES } from './documents/documents';
+import { MAX_BOXES, pairSchema, PARTS } from './fill/plan';
 import { KINDS, SOURCES } from './types';
 import { z } from './zod';
 
@@ -48,6 +49,25 @@ const documentSchema = z.object({
   fields: z.partialRecord(z.enum(DOCUMENT_FIELDS), token),
 });
 
+export const BOX_TYPES = ['text', 'date', 'list', 'radio'] as const;
+
+/** A box of a form as a model may know it: what it asks, never what is in it or what there is to choose. */
+const formBoxSchema = z.object({ id, type: z.enum(BOX_TYPES), label: z.string().max(4_000) });
+
+/** Why a box was not filled. Says nothing about the value. */
+export const FILL_RESULTS = [
+  'filled',
+  'needs_click',
+  'not_found',
+  'not_seen',
+  'not_empty',
+  'no_match',
+  'free_text',
+  'foreign_form',
+  'refused',
+  'error',
+] as const;
+
 function isWebUrl(value: string): boolean {
   try {
     return ['http:', 'https:'].includes(new URL(value).protocol);
@@ -67,7 +87,7 @@ export const actResultSchema = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(true) }),
   z.object({
     ok: z.literal(false),
-    reason: z.enum(['origin_mismatch', 'needs_consent', 'not_found', 'error']),
+    reason: z.enum(['origin_mismatch', 'needs_consent', 'wrong_field', 'not_found', 'error']),
     /** The refused token, so the side panel can ask for consent. Never a value. */
     token: token.optional(),
   }),
@@ -126,13 +146,19 @@ const msgSchema = z.discriminatedUnion('type', [
     tabId,
   }),
   z.object({ type: z.literal('tokenize_result'), texts: z.array(text), verified: z.boolean() }),
-  z.object({ type: z.literal('rehydrate'), text }),
+  z.object({
+    type: z.literal('rehydrate'),
+    text,
+    part: z.enum(PARTS).optional(),
+    /** Whether the box asks for what is about to be typed. Absent counts as no. */
+    fits: z.boolean().optional(),
+  }),
   z.discriminatedUnion('ok', [
     z.object({ type: z.literal('rehydrate_result'), ok: z.literal(true), text }),
     z.object({
       type: z.literal('rehydrate_result'),
       ok: z.literal(false),
-      reason: z.enum(['origin_mismatch', 'needs_consent']),
+      reason: z.enum(['origin_mismatch', 'needs_consent', 'wrong_field']),
       token,
     }),
   ]),
@@ -158,6 +184,31 @@ const msgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('document_remove'), id }),
   z.object({ type: z.literal('check'), tabId: z.number().int().nonnegative(), question: questionSchema }),
   z.object({ type: z.literal('check_result'), result: checkResultSchema }),
+
+  // Filling a form: the panel asks for its questions, then has one box filled after the other.
+  z.object({ type: z.literal('form_read'), tabId: z.number().int().nonnegative() }),
+  z.discriminatedUnion('ok', [
+    z.object({
+      type: z.literal('form_result'),
+      ok: z.literal(true),
+      boxes: z.array(formBoxSchema).max(MAX_BOXES),
+      /** Set by the worker, whatever a page says. */
+      documents: z.array(documentSchema).max(20),
+    }),
+    z.object({
+      type: z.literal('form_result'),
+      ok: z.literal(false),
+      reason: z.enum(['unreadable', 'foreign_form']),
+    }),
+  ]),
+  z.object({
+    type: z.literal('fill_box'),
+    tabId: z.number().int().nonnegative(),
+    pair: pairSchema,
+    /** The user pointed at this box for this value. */
+    confirmed: z.boolean(),
+  }),
+  z.object({ type: z.literal('fill_box_result'), result: z.enum(FILL_RESULTS) }),
 
   // Model traffic: only the worker may reach the network.
   z.object({ type: z.literal('llm_fetch'), provider: z.enum(PROVIDERS), body: z.string().max(MAX_BODY) }),
@@ -192,6 +243,9 @@ export type ActResult = z.infer<typeof actResultSchema>;
 export type Observation = z.infer<typeof observationSchema>;
 export type LedgerEvent = z.infer<typeof ledgerEventSchema>;
 export type Payload = z.infer<typeof payloadSchema>;
+export type FormBox = z.infer<typeof formBoxSchema>;
+export type SiteDocument = z.infer<typeof documentSchema>;
+export type FillResult = (typeof FILL_RESULTS)[number];
 export type Provider = (typeof PROVIDERS)[number];
 
 /** Validates anything received from another context. Unknown fields are stripped, bad messages become null. */

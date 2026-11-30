@@ -22,6 +22,11 @@ const valid: Msg[] = [
   { type: 'document_remove', id: 'D1' },
   { type: 'check', tabId: 1, question: { name: 'age_at_least', a: '[[BIRTH_DATE_1]]', years: 18 } },
   { type: 'check_result', result: { ok: true, answer: 'yes' } },
+  { type: 'form_read', tabId: 1 },
+  { type: 'form_result', ok: true, boxes: [{ id: 'x-1', type: 'text', label: 'Name' }], documents: [] },
+  { type: 'form_result', ok: false, reason: 'foreign_form' },
+  { type: 'fill_box', tabId: 1, pair: { box: 'x-1', token: '[[PERSON_1]]', part: 'full' }, confirmed: false },
+  { type: 'fill_box_result', result: 'needs_click' },
   {
     type: 'tokenize',
     segments: [{ text: 'abc', spans: [{ kind: 'PAN', source: 'dom', confidence: 1, start: 0, end: 3 }] }],

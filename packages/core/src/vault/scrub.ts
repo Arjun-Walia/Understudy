@@ -18,7 +18,10 @@ const LONG_NUMBER = 10;
 const FREE_FORM_KINDS: ReadonlySet<Kind> = new Set(['PASSWORD', 'OTP', 'CVV']);
 
 /** Kinds that detection does not find in text. Away from the sites that hold them, they are ordinary text. */
-const PERSONAL_KINDS: ReadonlySet<Kind> = new Set(['PERSON', 'BIRTH_DATE']);
+const PERSONAL_KINDS: ReadonlySet<Kind> = new Set(['PERSON', 'BIRTH_DATE', 'ROLL_NUMBER']);
+
+/** Words and short numbers that mean anything. They are kept from the model by not sending the page at all. */
+const ORDINARY_KINDS: ReadonlySet<Kind> = new Set(['GENDER', 'DETAIL']);
 
 const JOINERS = new RegExp(`[${SEPARATOR_CLASS}()]`, 'g');
 
@@ -98,13 +101,13 @@ function present(vault: TokenVault, texts: readonly string[], origin: string | u
 
 /** A cheap test, so that the pattern holds only what has a chance of matching. */
 function mayOccur({ kind, value }: VaultEntry, key: string, digits: string, letters: string): boolean {
-  if (isDate(kind, value)) return digits.includes(value.slice(-4));
+  if (isDate(kind, value)) return digits.includes(value.slice(-2));
   if (kind === 'PERSON') return wordsOf(value).some((word) => letters.includes(squash(project(word).text)));
   return NUMERIC_KINDS.has(kind) ? digits.includes(key) : letters.includes(squash(project(key).text));
 }
 
 function applies({ kind, value }: VaultEntry, isHeld: boolean): boolean {
-  if (value.length < MIN_LENGTH) return false;
+  if (value.length < MIN_LENGTH || ORDINARY_KINDS.has(kind)) return false;
   if (isHeld) return true;
   if (PERSONAL_KINDS.has(kind)) return false;
   if (FREE_FORM_KINDS.has(kind)) return isDistinctive(value);

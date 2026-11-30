@@ -25,6 +25,8 @@ describe('a site that was given a birth date writes it in its own way', () => {
     'Born February 4, 1994.',
     'Born Feb 4th 1994.',
     'Born 4-Feb-1994.',
+    'Born 4 फरवरी 1994.',
+    'Born 04/02/94.',
     'Born 04.02.1994.',
     'Born 1994/02/04.',
   ])('%s', (text) => expect(shown(text)).toMatch(/^Born \[\[BIRTH_DATE_2\]\]\.$/));

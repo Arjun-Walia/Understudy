@@ -14,6 +14,10 @@ export const KINDS = [
   'FACE',
   'PERSON',
   'BIRTH_DATE',
+  'GENDER',
+  'ROLL_NUMBER',
+  'ACCOUNT',
+  'DETAIL',
   'ADDRESS',
 ] as const;
 
