@@ -33,6 +33,7 @@ node apps/landing/build.mjs   # after any change in apps/landing/src or packages
 | `apps/landing/` | Public page. `src/` is bundled with the real detector and vault into `main.js` (generated, committed). Plain files, opens from disk. |
 | `fixtures/`, `e2e/` | Synthetic pages and their Playwright specs. |
 | `packages/core/src/checks` | Blind checks on cards and the leak budget. `LEAK_LIMIT` is the promise made in the README. |
+| `packages/core/src/fill` | What a model may say about a form, the lock on boxes, list matching. `packages/agent/src/fill.ts` holds the prompt that passed a live test: test again before changing it. |
 | `packages/vision` | Reads a card in the side panel. Its files must all be local: the library has a CDN fallback. |
 | `packages/bench` | Empty until Task 12. |
 
@@ -46,8 +47,9 @@ node apps/landing/build.mjs   # after any change in apps/landing/src or packages
 6. **Synthetic data only.** Use documented test numbers. Build API-key fixtures at runtime so scanners do not flag them.
 7. **No text or pixel of an image leaves the panel.** Only the fields the user confirmed, to the worker, and tokens from there.
 8. **Never replace a value on a site that does not hold it**, and never compare a secret with a value a page chose. Either one answers a guess.
-9. **No remote code.** CSP is `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'`.
-10. **Tests first.** Watch the test fail for the right reason, then implement. For a security check, also break the check once and confirm that a test notices.
+9. **Fill sends labels and tokens only, once.** The answer is pairs, never text. The lock is enforced by the worker, and an absent answer counts as no.
+10. **No remote code.** CSP is `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'`.
+11. **Tests first.** Watch the test fail for the right reason, then implement. For a security check, also break the check once and confirm that a test notices.
 
 ## Interface rules
 
