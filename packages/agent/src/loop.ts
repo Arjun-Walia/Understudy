@@ -127,7 +127,7 @@ async function execute(call: ToolCall, deps: AgentDeps): Promise<Outcome> {
   const outcome: ActResult = attempted.ok ? attempted.value : { ok: false, reason: 'error' };
   if (!outcome.ok) {
     const result = answer(`Failed: ${outcome.reason}`, true);
-    const isRefusal = outcome.reason === 'origin_mismatch' || outcome.reason === 'needs_consent';
+    const isRefusal = ['origin_mismatch', 'needs_consent', 'wrong_field'].includes(outcome.reason);
     if (!isRefusal) return { result };
     return { result, event: { kind: 'refused', detail: { reason: outcome.reason, token: outcome.token } } };
   }
