@@ -9,3 +9,4 @@ body { background: #fff; padding: 24px; font-family: Arial, Helvetica, sans-seri
 .number { position: absolute; left: 40px; right: 40px; bottom: 34px; text-align: center; font-size: 42px; font-weight: 700; letter-spacing: 1px }
 .sample { position: absolute; right: 40px; top: 36px; color: #8a1f1f; font-size: 20px; font-weight: 700 }
 .note { position: absolute; left: 250px; top: 300px; font-size: 17px }
+.rows { position: absolute; left: 40px; top: 125px; font-size: 30px; line-height: 2 }

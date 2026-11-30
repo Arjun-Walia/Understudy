@@ -14,7 +14,7 @@ test.beforeAll(() => mkdir(resolve(root, 'docs/images'), { recursive: true }));
 
 test('sample cards', async ({ page }) => {
   await page.setViewportSize({ width: 820, height: 520 });
-  for (const name of ['aadhaar', 'pan', 'aadhaar-injected']) {
+  for (const name of ['aadhaar', 'pan', 'marksheet', 'passbook', 'aadhaar-injected']) {
     const file = (type: string) => resolve(root, 'fixtures/cards', `${name}.${type}`);
     await page.goto(pathToFileURL(file('html')).href);
     await page.locator('.card').screenshot({ path: file('png') });
@@ -39,6 +39,62 @@ test('cards', async ({ context, extensionId }) => {
   await panel.page.waitForTimeout(900);
   await panel.page.screenshot({ path: image('cards') });
   await bank.close();
+});
+
+test('fill', async ({ context, extensionId }) => {
+  const bank = await serveFixtures();
+  const words: [RegExp, string, string?][] = [
+    [/पहला नाम/, 'PERSON_1', 'first_name'], [/उपनाम/, 'PERSON_1', 'last_name'], [/पिता/, 'PERSON_3'], [/लिंग/, 'GENDER_1'],
+    [/दिन/, 'BIRTH_DATE_1', 'day'], [/माह/, 'BIRTH_DATE_1', 'month'], [/जन्म.*वर्ष/, 'BIRTH_DATE_1', 'year'],
+    [/आधार संख्या/, 'AADHAAR_1'], [/पैन/, 'PAN_1'], [/अनुक्रमांक/, 'ROLL_NUMBER_1'], [/उत्तीर्ण/, 'DETAIL_1'],
+    [/प्रतिशत/, 'DETAIL_2'], [/बैंक खाता/, 'ACCOUNT_1'], [/आईएफएससी/, 'IFSC_1'],
+  ];
+  // Plays the model. The question it gets and everything else on the picture are real.
+  const model = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    req.on('end', () => {
+      const lines = (JSON.parse(Buffer.concat(chunks).toString('utf8')).messages.at(-1).content as string).split('\n');
+      const boxes = lines.flatMap((line) => {
+        const [, box, label = ''] = /^(b\d+) \w+ ?(.*)$/.exec(line) ?? [];
+        const hit = box ? words.find(([pattern]) => pattern.test(label)) : undefined;
+        return hit ? [{ box, token: `[[${hit[1]}]]`, part: hit[2] ?? 'full' }] : [];
+      });
+      res.end(JSON.stringify({ message: { role: 'assistant', content: '', tool_calls: [{ function: { name: 'fill_form', arguments: { boxes } } }] }, done_reason: 'stop' }));
+    });
+  });
+  await listen(model);
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 960, height: 1000 });
+  await page.goto(`${bank.origin}/scholarship.html`);
+  const panel = await openPanel(context, extensionId, page);
+  await panel.page.setViewportSize({ width: 400, height: 1000 });
+  await panel.page.evaluate(
+    (ollamaUrl) =>
+      (globalThis as any).chrome.storage.local.set({ providers: { ollamaUrl }, settings: { mode: 'token', allowlist: [], provider: 'ollama' } }),
+    `http://127.0.0.1:${(model.address() as AddressInfo).port}`,
+  );
+  await panel.page.reload();
+  await panel.page.getByRole('tab', { name: 'Cards' }).click();
+  for (const name of ['aadhaar', 'pan', 'marksheet', 'passbook']) {
+    await panel.page.getByLabel('Image of a card').setInputFiles(resolve(root, `fixtures/cards/${name}.png`));
+    await panel.page.getByRole('button', { name: 'Add card' }).click();
+    await expect(panel.page.getByRole('button', { name: 'Add card' })).toHaveCount(0);
+  }
+  await panel.page.getByRole('button', { name: 'Fill this page' }).click();
+  await expect(panel.page.locator('.fill-status')).toContainText('14 filled', { timeout: 20_000 });
+  await page.bringToFront();
+  await page.evaluate(() => window.scrollTo({ top: 0 }));
+  await page.waitForTimeout(1_500);
+  await page.screenshot({ path: image('fill-form') });
+  await panel.page.bringToFront();
+  await panel.page.locator('.fill').scrollIntoViewIfNeeded();
+  await panel.page.evaluate(() => document.querySelector('.fill')!.scrollIntoView({ block: 'start', behavior: 'instant' }));
+  // Clear of the tab bar, which stays at the top.
+  await panel.page.evaluate(() => window.scrollBy({ top: -56, behavior: 'instant' }));
+  await panel.page.waitForTimeout(600);
+  await panel.page.screenshot({ path: image('fill-panel') });
+  await Promise.all([bank.close(), closeServer(model)]);
 });
 
 test('website', async ({ page }) => {

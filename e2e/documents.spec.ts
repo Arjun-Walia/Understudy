@@ -90,7 +90,7 @@ test.describe('cards', () => {
     await panel.page.getByRole('button', { name: 'Discard' }).click();
 
     await choose(panel.page, pan);
-    await expect(panel.page.getByRole('combobox', { name: 'Card' })).toHaveValue('PAN_CARD');
+    await expect(panel.page.getByRole('combobox', { name: 'Document' })).toHaveValue('PAN_CARD');
     await expect(field(panel, 'Name')).toHaveValue('ASHA VERMA');
     await expect(field(panel, 'Number')).toHaveValue('ABCPE1234F');
     expect(requests.filter((url) => !/^(chrome-extension|blob|data):/.test(url))).toEqual([]);
@@ -133,7 +133,7 @@ test.describe('cards', () => {
     test('an image without a card', async ({ context, extensionId }) => {
       const { page, panel } = await open(context, extensionId);
       await choose(panel.page, await page.screenshot());
-      await expect(panel.page.getByRole('alert')).toHaveText('No Aadhaar or PAN card was found in this image.');
+      await expect(panel.page.getByRole('alert')).toHaveText('No Aadhaar, PAN, marksheet or passbook was found in this image.');
     });
 
     test('a file that only claims to be an image', async ({ context, extensionId }) => {
