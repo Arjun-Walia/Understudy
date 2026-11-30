@@ -1,6 +1,6 @@
 import { startBench } from './bench.js';
 import { startCta } from './cta.js';
-import { startCursor } from './cursor.js';
+import { startFill } from './fill.js';
 import { startHeader } from './header.js';
 import { startHero } from './hero.js';
 import { startIntro } from './intro.js';
@@ -16,11 +16,11 @@ for (const start of [
   startHeader,
   startScroll,
   startHero,
+  startFill,
   startPlayground,
   startSteal,
   startBench,
   startCta,
-  startCursor,
 ]) {
   try {
     start();

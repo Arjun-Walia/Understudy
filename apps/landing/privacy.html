@@ -41,18 +41,20 @@
           <section id="model" class="policy-section" data-reveal>
             <h2>What the model receives</h2>
             <p>Requests include your task, sanitized page observations and the agent's conversation history. The selected provider processes those requests. With Anthropic, Gemini or DeepSeek, the extension sends requests to that provider's API using your key. With Ollama, the extension connects to a local address. Use a model installed locally for local processing.</p>
+            <p>When you press Fill, the model receives the questions next to the empty boxes of the form you can see, and the names and tokens of the fields of your documents. It does not receive values, what is in the boxes, the choices of lists, or other text of the page, and it is asked once. Photos of documents are read on your device. Neither the photo nor its text is sent.</p>
             <p>The Sent tab records recent model request bodies. The Ledger shows events such as detection, token replacement and cross-origin refusals.</p>
           </section>
 
           <section id="storage" class="policy-section" data-reveal>
             <h2>What stays in the browser</h2>
+            <p>Fields of documents you add are kept in the token vault for the site that was open, and nowhere else. You can remove a document at any time.</p>
             <p>The token vault, Ledger and recent request records use extension session storage, which Chrome clears when the browser session ends. Provider settings, API keys and your allowed sites are saved in extension-local storage. Remove keys and allowed sites in Settings. Removing the extension clears its local storage.</p>
             <p>When an action uses a token, Understudy checks the receiving origin. The value may be entered on its original origin or a site you explicitly allow. Password approval is scoped to the password and site for the browser session.</p>
           </section>
 
           <section id="coverage" class="policy-section" data-reveal>
             <h2>Site access and coverage</h2>
-            <p>The extension requests broad site access so its content script can scan standard web pages, and so the agent can observe and act on the tab it is working with. Detection covers supported page text and form fields. Images, PDFs, names and street addresses are outside the current coverage. Once a value is entered, the receiving page can access it like any other form input.</p>
+            <p>The extension requests broad site access so its content script can scan standard web pages, and so the agent can observe and act on the tab it is working with. Detection covers supported page text and form fields. Images and PDFs on a page, street addresses, and names that a page prints are outside the current coverage. Once a value is entered, the receiving page can access it like any other form input.</p>
             <p>The landing page has no analytics and loads artwork and fonts from its own files.</p>
           </section>
 

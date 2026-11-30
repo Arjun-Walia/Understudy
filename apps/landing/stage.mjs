@@ -8,7 +8,7 @@ const archive = 'understudy-chromium.zip';
 
 // Only these files are served. Source, test fixtures, and the workspace stay outside the site.
 const pages = ['index.html', 'install.html', 'privacy.html'];
-const styles = ['styles.css', 'motion.css', 'interactive.css', 'privacy.css'];
+const styles = ['styles.css', 'motion.css', 'interactive.css', 'fill.css', 'privacy.css'];
 const directories = ['assets', 'brand', 'fonts'];
 
 // A file removed from the site must not be served from an earlier build.

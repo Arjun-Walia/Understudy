@@ -1,5 +1,6 @@
 import { rehydrate, TokenVault } from '../../../packages/core/src/vault/vault.ts';
-import { $, $$, burst, clamp, el, isReduced, replay, scramble } from './util.js';
+import { makeDraggable, select } from './drag.js';
+import { $, $$, burst, el, replay, scramble } from './util.js';
 
 const BANK = 'https://bank.example';
 
@@ -25,7 +26,7 @@ export function startSteal() {
     selected: null,
     score: { checks: 0, refused: 0 },
   };
-  for (const chip of game.chips) startChip(game, chip);
+  for (const chip of game.chips) makeDraggable(game, chip, (held, target) => drop(game, held, target));
   for (const target of game.targets) {
     $('.steal-drop', target).addEventListener('click', () => {
       if (game.selected) drop(game, game.selected, target);
@@ -34,78 +35,6 @@ export function startSteal() {
   }
   renderScore(game);
   board.classList.add('is-live');
-}
-
-function select(game, chip) {
-  game.selected = chip;
-  for (const other of game.chips) other.setAttribute('aria-pressed', String(other === chip));
-  game.board.classList.toggle('is-armed', chip !== null);
-}
-
-const DRAG_START = 5;
-
-function startChip(game, chip) {
-  let origin = null;
-  let isDragging = false;
-  let last = { x: 0, tilt: 0 };
-
-  chip.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0) return;
-    origin = { x: event.clientX, y: event.clientY };
-    last = { x: event.clientX, tilt: 0 };
-    chip.setPointerCapture(event.pointerId);
-  });
-
-  chip.addEventListener('pointermove', (event) => {
-    if (!origin) return;
-    const dx = event.clientX - origin.x;
-    const dy = event.clientY - origin.y;
-    if (!isDragging && Math.hypot(dx, dy) < DRAG_START) return;
-    if (!isDragging) {
-      isDragging = true;
-      select(game, chip);
-      chip.classList.add('is-dragging');
-      game.board.classList.add('is-dragging');
-    }
-    const tilt = clamp(last.tilt * 0.7 + (event.clientX - last.x) * 0.6, -14, 14);
-    last = { x: event.clientX, tilt };
-    chip.style.transform = `translate(${dx}px, ${dy}px) rotate(${(isReduced() ? 0 : tilt).toFixed(1)}deg)`;
-    const over = targetAt(game, event);
-    for (const target of game.targets) target.classList.toggle('is-over', target === over);
-  });
-
-  const release = (event, isCancelled) => {
-    if (!origin) return;
-    origin = null;
-    if (!isDragging) return;
-    isDragging = false;
-    chip.classList.remove('is-dragging');
-    game.board.classList.remove('is-dragging');
-    for (const target of game.targets) target.classList.remove('is-over');
-    const target = isCancelled ? null : targetAt(game, event);
-    chip.classList.add('is-returning');
-    chip.style.transform = '';
-    setTimeout(() => chip.classList.remove('is-returning'), 480);
-    // The click that follows a drag must not toggle the selection.
-    chip.dataset.dragged = '1';
-    setTimeout(() => delete chip.dataset.dragged, 0);
-    if (target) drop(game, chip, target);
-    else select(game, null);
-  };
-  chip.addEventListener('pointerup', (event) => release(event, false));
-  chip.addEventListener('pointercancel', (event) => release(event, true));
-
-  chip.addEventListener('click', () => {
-    if (chip.dataset.dragged) return;
-    select(game, game.selected === chip ? null : chip);
-  });
-}
-
-function targetAt(game, { clientX, clientY }) {
-  return game.targets.find((target) => {
-    const { left, right, top, bottom } = target.getBoundingClientRect();
-    return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
-  });
 }
 
 function drop(game, chip, target) {

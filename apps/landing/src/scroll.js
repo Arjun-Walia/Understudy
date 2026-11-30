@@ -25,14 +25,12 @@ function startReveals() {
 
 function startDrift() {
   const hero = $('.hero');
-  const curtain = $('#protects');
+  // Whatever comes after the hero slides over it.
+  const curtain = hero?.nextElementSibling;
   const install = $('.install');
   if (!hero || !curtain || !install) return;
   const heroLines = $$('.hero-line');
   const installLines = $$('.install h2 span');
-  const tile = $('.hero-tile');
-  let lastY = scrollY;
-  let spin = 0;
 
   const drift = (lines, distance, directions) =>
     lines.forEach((line, i) => line.style.setProperty('--drift', `${(distance * directions[i]).toFixed(1)}px`));
@@ -44,9 +42,6 @@ function startDrift() {
     const end = install.getBoundingClientRect();
     const journey = clamp((innerHeight - end.top) / (end.height + innerHeight), 0, 1);
     drift(installLines, innerWidth * (journey - 0.5) * 0.3, [1, -1, 0.83]);
-    spin += (scrollY - lastY) * 0.25;
-    lastY = scrollY;
-    tile?.style.setProperty('--spin', `${spin.toFixed(1)}deg`);
   });
   addEventListener('scroll', update, { passive: true });
   addEventListener('resize', update);

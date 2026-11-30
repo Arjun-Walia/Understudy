@@ -1,6 +1,6 @@
 /* Everything that moves. Outside the media query below, every state is already final. */
 .progress { position: fixed; inset: 0 0 auto; z-index: 60; height: 4px; background: var(--black); transform: scaleX(var(--progress, 0)); transform-origin: left; pointer-events: none; }
-.intro, .cursor, .burst { display: none; }
+.intro, .burst { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
   .js { scroll-behavior: smooth; }
@@ -35,13 +35,15 @@
   .ticker-track { animation: ticker 34s linear infinite; }
   .hero:hover .ticker-track { animation-duration: 34s; }
   .hero-arrow use { transform: rotate(var(--heading, 0deg)); transform-origin: 50% 50%; }
-  .hero-tile svg { rotate: var(--spin, 0deg); transition: scale .35s var(--ease); }
-  .hero-tile:hover svg { scale: 1.16; }
-  .hero-tile:active svg { scale: .8; }
+  .hero-tile svg { transition: scale .35s var(--ease); }
+  .hero-tile:hover svg { scale: 1.08; }
+  .hero-tile:active svg { scale: .94; }
+  .env-flap { transition: transform .34s cubic-bezier(.6,0,.2,1); }
+  .env-paper { transition: transform .42s .12s var(--ease); }
   .hero-mark { transition: scale .35s var(--ease); }
   .hero-mark:active { scale: .92; }
-  .mark-star { transform-origin: 1326.4px 1026.6px; transition: rotate .7s var(--ease); }
-  .hero-mark:hover .mark-star { rotate: 135deg; }
+  .mark-seal { transform-origin: 1330px 1027px; transition: rotate .4s var(--ease); }
+  .hero-mark:hover .mark-seal { rotate: -7deg; }
   .eyes { transition: scale .09s linear; transform-origin: 975px 644px; transform-box: view-box; }
   .eyes.is-blinking { scale: 1 .08; }
   .letter { will-change: transform; }
@@ -66,6 +68,7 @@
   .menu nav a:nth-child(2) { --menu-delay: .15s; }
   .menu nav a:nth-child(3) { --menu-delay: .2s; }
   .menu nav a:nth-child(4) { --menu-delay: .25s; }
+  .menu nav a:nth-child(5) { --menu-delay: .3s; }
 
   /* Reveals */
   .js [data-reveal].reveal-ready:not(.is-revealed) { opacity: 0; }
@@ -83,7 +86,7 @@
   /* Fields */
   .feature-glyph { transition: rotate .6s var(--ease), scale .4s var(--ease); }
   .feature:is(:hover, :focus) .glyph-arrow { rotate: 90deg; }
-  .feature:is(:hover, :focus) .glyph-star { rotate: 90deg; }
+  .feature:is(:hover, :focus) .glyph-seal { rotate: -6deg; }
   .feature:is(:hover, :focus) .glyph-check { scale: 1.14; }
   .feature:is(:hover, :focus) .glyph-lock { animation: rattle .5s; }
   .feature:active { scale: .995; }
@@ -92,7 +95,7 @@
   .play-backdrop mark.is-new { animation: mark-in .42s var(--ease) both; }
   .play-backdrop mark.is-spared.is-new { animation: spare-in .5s both; }
   .token-chip.is-new { animation: chip-in .38s var(--ease) both; }
-  .play-model.is-receiving .play-star { animation: spin-once .7s var(--ease); }
+  .play-model.is-receiving .play-eye { animation: blink-once .5s; }
   .play-model.is-receiving::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 8px; background: var(--lime); animation: receive .5s var(--ease) both; pointer-events: none; }
   .is-bumped { animation: bump .34s var(--ease); }
   .verdicts li.is-new { animation: row-in .42s var(--ease) both; }
@@ -120,17 +123,9 @@
   .measures dd.is-measured { animation: measured .7s var(--ease); }
   .is-measuring .measures dd { animation: waiting .5s steps(2) infinite; }
 
-  .footer-glyphs svg { transition: rotate .6s var(--ease); }
-  .footer-glyphs svg:hover { rotate: 180deg; }
 
-  .cursor { position: fixed; inset: 0 auto auto 0; z-index: 90; display: block; pointer-events: none; color: var(--lime); opacity: 0; transition: opacity .2s; }
-  .cursor.is-shown { opacity: 1; }
-  .cursor svg { display: block; overflow: visible; stroke: var(--black); stroke-width: 9; paint-order: stroke; width: 24px; height: 24px; margin: 12px 0 0 12px; transition: scale .28s var(--ease); }
-  .cursor.is-open svg { scale: 1.9; }
-  .cursor.is-text svg { scale: 0; }
-  .cursor.is-down svg { scale: .7; }
   .burst { position: fixed; inset: 0; z-index: 95; display: block; overflow: hidden; pointer-events: none; }
-  .burst svg { position: absolute; }
+  .burst i { position: absolute; }
 }
 
 @media (min-width: 768px) and (hover: hover) {
@@ -167,7 +162,7 @@
 @keyframes mark-in { from { background-size: 0 84%; } }
 @keyframes spare-in { 25% { transform: none; box-shadow: inset 0 -1.5em 0 #b3001b44; } }
 @keyframes chip-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-@keyframes spin-once { to { rotate: 180deg; } }
+@keyframes blink-once { 50% { scale: 1 .15; } }
 @keyframes receive { from { transform: translateY(-100%); } to { transform: translateY(101%); } }
 @keyframes bump { 35% { transform: translateY(-14%) scale(1.07); } }
 @keyframes row-in { from { clip-path: inset(0 100% 0 0); transform: translateX(-14px); } to { clip-path: inset(0); transform: none; } }
