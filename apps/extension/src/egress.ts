@@ -1,8 +1,11 @@
 import { MODELS, SYSTEM_PROMPT, TOOLS } from '@understudy/agent';
-import { detectText, scrubKnownValues, type Kind, type Payload, type TokenVault } from '@understudy/core';
+import { createScrubber, detectText, type Kind, type Payload, type TokenVault } from '@understudy/core';
 import { maskTokens } from './mask';
 
 const DEFAULT_LIMIT = 40;
+
+/** Session storage holds 10 MB in total, and the vault and ledger need their share. */
+const DEFAULT_MAX_CHARS = 3_000_000;
 
 /** At this confidence a match carries a checksum or an unmistakable prefix, so it is not a coincidence. */
 const CERTAIN = 0.95;
@@ -11,26 +14,43 @@ interface EgressOptions {
   now?: () => number;
   restored?: readonly Payload[];
   limit?: number;
+  maxChars?: number;
 }
 
 /** The exact bytes of every request sent to a model. The payload inspector renders this record. */
 export class EgressRecorder {
   readonly #now: () => number;
   readonly #limit: number;
+  readonly #maxChars: number;
   #payloads: readonly Payload[];
 
-  constructor({ now = Date.now, restored = [], limit = DEFAULT_LIMIT }: EgressOptions = {}) {
+  constructor({ now = Date.now, restored = [], limit = DEFAULT_LIMIT, maxChars = DEFAULT_MAX_CHARS }: EgressOptions = {}) {
     this.#now = now;
     this.#limit = limit;
+    this.#maxChars = maxChars;
     this.#payloads = restored.map((payload) => ({ ...payload }));
   }
 
   record(url: string, body: string): void {
     this.#payloads = [...this.#payloads, { ts: this.#now(), url, body }].slice(-this.#limit);
+    while (this.#payloads.length > 1 && this.#chars() > this.#maxChars) this.dropOldest();
+  }
+
+  dropOldest(): void {
+    this.#payloads = this.#payloads.slice(1);
+  }
+
+  /** Takes back the latest record, when its request was not sent after all. */
+  dropNewest(): void {
+    this.#payloads = this.#payloads.slice(0, -1);
   }
 
   all(): Payload[] {
     return this.#payloads.map((payload) => ({ ...payload }));
+  }
+
+  #chars(): number {
+    return this.#payloads.reduce((sum, { body }) => sum + body.length, 0);
   }
 }
 
@@ -45,11 +65,15 @@ export function findLeak(body: string, vault: TokenVault): Leak | null {
   } catch {
     return { reason: 'unreadable' };
   }
-  for (const { text, isKey } of leaves(parsed)) {
-    if (FIXED_TEXT.has(text)) continue;
-    const certain = detectText(maskTokens(text), 'dom').find((span) => span.confidence >= CERTAIN);
+  const checked = [...leaves(parsed)].filter(({ text }) => !FIXED_TEXT.has(text));
+  const known = createScrubber(
+    vault,
+    checked.map(({ text }) => text),
+  );
+  for (const { text, isKey } of checked) {
+    const certain = detectText(maskTokens(text, vault), 'dom').find((span) => span.confidence >= CERTAIN);
     if (certain) return { reason: 'detected', kind: certain.kind };
-    if (!isKey && scrubKnownValues(text, vault) !== text) return { reason: 'known_value' };
+    if (!isKey && known.finds(text)) return { reason: 'known_value' };
   }
   return null;
 }

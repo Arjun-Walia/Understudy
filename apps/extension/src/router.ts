@@ -1,15 +1,12 @@
 import {
+  createScrubber,
   detectText,
   KINDS,
-  ledgerEventSchema,
   parseMsg,
   parseMsgResult,
-  payloadSchema,
   REDACTION_THRESHOLD,
   redactText,
   rehydrate,
-  scrubKnownValues,
-  TokenVault,
   z,
   type Action,
   type ActResult,
@@ -19,9 +16,11 @@ import {
   type Observation,
   type Payload,
   type Provider,
+  type TokenVault,
 } from '@understudy/core';
-import { EgressRecorder, findLeak } from './egress';
-import { maskTokens } from './mask';
+import { findLeak } from './egress';
+import { disarmTokens, maskTokens, tokensStandAlone } from './mask';
+import { StateStore, type State, type StateStorage } from './state';
 
 /** Who sent a message, as reported by the browser. Nothing here comes from the message itself. */
 export interface Sender {
@@ -41,11 +40,9 @@ export interface Tab {
   url: string;
 }
 
-export interface RouterDeps {
+export interface RouterDeps extends StateStorage {
   extensionId: string;
   extensionOrigin: string;
-  load(): Promise<unknown>;
-  save(state: unknown): Promise<void>;
   allowlist(): Promise<readonly string[]>;
   sendToTab(tabId: number, msg: Msg): Promise<unknown>;
   activeTab(): Promise<Tab | undefined>;
@@ -78,12 +75,6 @@ const PANEL_TYPES: ReadonlySet<Msg['type']> = new Set<Msg['type']>([
 ]);
 const CONTENT_TYPES: ReadonlySet<Msg['type']> = new Set<Msg['type']>(['tokenize', 'rehydrate', 'ledger']);
 
-const stateSchema = z.object({
-  vault: z.unknown(),
-  events: z.array(ledgerEventSchema).default([]),
-  payloads: z.array(payloadSchema).default([]),
-});
-
 /** What a content script may report about a detection. Values are deliberately not among them. */
 const detectionSchema = z.object({
   kind: z.enum(KINDS),
@@ -93,32 +84,11 @@ const detectionSchema = z.object({
   page: z.string().max(200).optional(),
 });
 
-interface State {
-  readonly vault: TokenVault;
-  readonly recorder: EgressRecorder;
-  events: readonly LedgerEvent[];
-}
-
 /** The background worker's brain: owns the vault and the egress recorder, and decides who may ask for what. */
 export function createRouter(deps: RouterDeps): Router {
-  let loading: Promise<State> | undefined;
-  let current: State | undefined;
-  let saving: Promise<void> = Promise.resolve();
+  const store = new StateStore(deps, deps.now);
   /** The text each tab is currently being asked to type. A value is only released into this window. */
   const typing = new Map<number, string>();
-
-  const state = async (): Promise<State> => {
-    loading ??= deps.load().then((raw) => restore(raw, deps.now));
-    current = await loading;
-    return current;
-  };
-
-  const save = async (s: State): Promise<void> => {
-    const write = () =>
-      deps.save({ vault: s.vault.snapshot(), events: s.events, payloads: s.recorder.all() });
-    saving = saving.then(write, write);
-    await saving;
-  };
 
   const log = (s: State, kind: LedgerEvent['kind'], detail: Record<string, unknown>): void => {
     const event: LedgerEvent = { id: deps.newId(), ts: deps.now(), kind, detail };
@@ -127,9 +97,8 @@ export function createRouter(deps: RouterDeps): Router {
   };
 
   const drop = async (detail: Record<string, unknown>): Promise<undefined> => {
-    const s = await state();
-    log(s, 'dropped', detail);
-    await save(s);
+    log(await store.get(), 'dropped', detail);
+    store.saveSoon();
     return undefined;
   };
 
@@ -155,7 +124,7 @@ export function createRouter(deps: RouterDeps): Router {
         return act(msg);
       case 'tokenize': {
         const tab = await target(msg.tabId);
-        return tab ? tokenize(msg, new URL(tab.url).origin) : drop({ reason: 'no_tab' });
+        return tab ? tokenize(msg, new URL(tab.url).origin, sanitizeTask) : drop({ reason: 'no_tab' });
       }
       case 'consent':
         return consent(msg);
@@ -164,7 +133,7 @@ export function createRouter(deps: RouterDeps): Router {
       case 'overlay':
         return overlay(msg);
       case 'state_request': {
-        const s = await state();
+        const s = await store.get();
         return { type: 'state_result', events: [...s.events], payloads: s.recorder.all() };
       }
       default:
@@ -175,7 +144,7 @@ export function createRouter(deps: RouterDeps): Router {
   async function fromContent(msg: Msg, sender: Sender): Promise<Msg | undefined> {
     const { origin, tabId } = sender;
     if (origin === undefined || tabId === undefined) return drop({ reason: 'no_origin', type: msg.type });
-    if (msg.type === 'tokenize') return tokenize(msg, origin);
+    if (msg.type === 'tokenize') return tokenize(msg, origin, sanitizePage);
     if (msg.type === 'rehydrate') return release(msg, origin, tabId);
     if (msg.type === 'ledger') return recordDetection(msg, origin);
     return undefined;
@@ -184,26 +153,26 @@ export function createRouter(deps: RouterDeps): Router {
   const target = (tabId: number | undefined): Promise<Tab | undefined> =>
     tabId === undefined ? deps.activeTab() : deps.tab(tabId);
 
-  async function tokenize(msg: MsgOf<'tokenize'>, origin: string): Promise<Msg> {
-    const s = await state();
-    const before = new Set(s.vault.entries().map(([token]) => token));
+  async function tokenize(msg: MsgOf<'tokenize'>, origin: string, sanitize: Sanitize): Promise<Msg> {
+    const s = await store.get();
+    const before = s.vault.size;
     try {
       const texts = sanitize(msg.segments, s.vault, origin);
-      for (const [token, { kind }] of s.vault.entries()) {
-        if (!before.has(token)) log(s, 'tokenized', { kind, token, origin });
-      }
-      await save(s);
+      for (const [token, { kind }] of s.vault.since(before)) log(s, 'tokenized', { kind, token, origin });
+      // A token the agent is about to see must survive a restart of this worker.
+      await store.save();
       return { type: 'tokenize_result', texts, verified: true };
     } catch (error) {
       log(s, 'leak_blocked', { origin, reason: messageOf(error) });
-      await save(s);
+      store.saveSoon();
       return { type: 'tokenize_result', texts: [], verified: false };
     }
   }
 
   async function release(msg: MsgOf<'rehydrate'>, origin: string, tabId: number): Promise<Msg | undefined> {
     if (typing.get(tabId) !== msg.text) return drop({ reason: 'no_action_in_flight', origin });
-    const s = await state();
+    const s = await store.get();
+    if (!tokensStandAlone(msg.text, s.vault)) return drop({ reason: 'token_not_alone', origin });
     const result = rehydrate(msg.text, s.vault, { origin, allow: await deps.allowlist() });
     if (result.ok) {
       const tokens = (msg.text.match(/\[\[[A-Z_]+_[0-9]+\]\]/g) ?? []).filter((token) => s.vault.resolve(token));
@@ -211,39 +180,39 @@ export function createRouter(deps: RouterDeps): Router {
     } else {
       log(s, 'refused', { token: result.token, reason: result.reason, origin });
     }
-    await save(s);
+    await store.save();
     return { type: 'rehydrate_result', ...result };
   }
 
   async function recordDetection(msg: MsgOf<'ledger'>, origin: string): Promise<undefined> {
     const detail = detectionSchema.safeParse(msg.event.detail);
     if (!detail.success) return drop({ reason: 'invalid', type: 'ledger' });
-    const s = await state();
+    const s = await store.get();
     log(s, msg.event.kind, { ...detail.data, origin });
-    await save(s);
+    store.saveSoon();
     return undefined;
   }
 
   async function consent(msg: MsgOf<'consent'>): Promise<undefined> {
-    const s = await state();
+    const s = await store.get();
     s.vault.grantConsent(msg.token, msg.origin);
-    await save(s);
+    await store.save();
     return undefined;
   }
 
   async function observe(msg: MsgOf<'observe'>): Promise<Msg> {
-    const s = await state();
+    const s = await store.get();
     try {
       const tab = await target(msg.tabId);
       if (!tab) throw new Error('There is no page to observe');
       const reply = parseMsgResult(await deps.sendToTab(tab.id, { type: 'observe' }), 'observe_result');
       if (!reply.ok) throw new Error(reply.error);
-      assertClean(reply.observation, s.vault);
+      assertClean(reply.observation, s.vault, new URL(tab.url).origin);
       return reply;
     } catch (error) {
       const reason = messageOf(error);
       log(s, 'leak_blocked', { reason });
-      await save(s);
+      store.saveSoon();
       return { type: 'observe_result', ok: false, error: reason.slice(0, 1_000) };
     }
   }
@@ -266,18 +235,23 @@ export function createRouter(deps: RouterDeps): Router {
   }
 
   async function fetchModel(msg: MsgOf<'llm_fetch'>): Promise<Msg> {
-    const s = await state();
+    const s = await store.get();
     try {
       const endpoint = await deps.endpoint(msg.provider);
       const leak = findLeak(msg.body, s.vault);
       if (leak) {
         log(s, 'leak_blocked', { ...leak, url: endpoint.url });
-        await save(s);
+        store.saveSoon();
         return { type: 'llm_fetch_result', ok: false, error: 'Blocked: the request contained a private value' };
       }
       s.recorder.record(endpoint.url, msg.body);
+      // Recorded before it is sent. If the record cannot be kept, nothing is sent.
+      await store.savePayloads().catch((error: unknown) => {
+        s.recorder.dropNewest();
+        throw error;
+      });
       log(s, 'egress', { url: endpoint.url, chars: msg.body.length });
-      await save(s);
+      await store.save();
       const response = await deps.send(endpoint, msg.body);
       return { type: 'llm_fetch_result', ok: true, ...response };
     } catch (error) {
@@ -292,40 +266,39 @@ export function createRouter(deps: RouterDeps): Router {
     return undefined;
   }
 
-  return { handle, payloads: () => current?.recorder.all() ?? [] };
+  return { handle, payloads: () => store.current?.recorder.all() ?? [] };
 }
 
-/** An absent state is a new session. A present but unreadable one is an error: never continue without the vault. */
-function restore(raw: unknown, now: () => number): State {
-  if (raw === undefined || raw === null) return { vault: new TokenVault(), recorder: new EgressRecorder({ now }), events: [] };
-  const { vault, events, payloads } = stateSchema.parse(raw);
-  return {
-    vault: TokenVault.fromSnapshot(vault),
-    recorder: new EgressRecorder({ now, restored: payloads }),
-    events,
-  };
-}
+type Sanitize = (segments: MsgOf<'tokenize'>['segments'], vault: TokenVault, origin: string) => string[];
 
 /** Tokenizes text, then searches the result again, because the sender may have missed something. */
-function sanitize(segments: MsgOf<'tokenize'>['segments'], vault: TokenVault, origin: string): string[] {
+const sanitizeTask: Sanitize = (segments, vault, origin) => {
   const first = segments.map(({ text, spans }) => redactText(text, spans, vault, origin));
-  const second = first.map((text) => redactText(text, detectText(maskTokens(text), 'dom'), vault, origin));
+  const second = first.map((text) => redactText(text, detectText(maskTokens(text, vault), 'dom'), vault, origin));
   // Last, once every value of this batch is known, remove echoes of any of them.
-  const texts = second.map((text) => scrubKnownValues(text, vault));
-  if (texts.some((text) => isDirty(text, vault))) throw new Error('A private value survived tokenization');
+  const scrub = createScrubber(vault, second, origin);
+  const texts = second.map((text) => scrub(text));
+  assertNothingLeft(texts, vault, origin);
   return texts;
+};
+
+/** Text from a page: token-shaped text in it is the page's own and means nothing. */
+const sanitizePage: Sanitize = (segments, vault, origin) => {
+  const disarmed = segments.map((segment) => ({ ...segment, text: disarmTokens(segment.text) }));
+  return sanitizeTask(disarmed, vault, origin);
+};
+
+function assertNothingLeft(texts: readonly string[], vault: TokenVault, origin: string): void {
+  const known = createScrubber(vault, texts, origin);
+  const isDirty = (text: string): boolean =>
+    known.finds(text) ||
+    detectText(maskTokens(text, vault), 'dom').some((span) => span.confidence >= REDACTION_THRESHOLD);
+  if (texts.some(isDirty)) throw new Error('A private value survived tokenization');
 }
 
-function isDirty(text: string, vault: TokenVault): boolean {
-  const survives = detectText(maskTokens(text), 'dom').some((span) => span.confidence >= REDACTION_THRESHOLD);
-  return survives || scrubKnownValues(text, vault) !== text;
-}
-
-function assertClean({ text, elements, verified }: Observation, vault: TokenVault): void {
+function assertClean({ text, elements, verified }: Observation, vault: TokenVault, origin: string): void {
   if (!verified) throw new Error('The page could not be verified as clean');
-  if ([text, ...elements.map((element) => element.label)].some((part) => isDirty(part, vault))) {
-    throw new Error('A private value survived tokenization');
-  }
+  assertNothingLeft([text, ...elements.map((element) => element.label)], vault, origin);
 }
 
 function messageOf(error: unknown): string {

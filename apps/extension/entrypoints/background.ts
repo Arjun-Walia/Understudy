@@ -4,6 +4,7 @@ import { endpointFor, PROVIDER_STORAGE_KEY, providerConfigSchema } from '../src/
 import { createRouter, type Endpoint, type Tab } from '../src/router';
 
 const STATE_KEY = 'state';
+const PAYLOADS_KEY = 'payloads';
 const SETTINGS_KEY = 'settings';
 const CONTENT_SCRIPT = 'content-scripts/content.js';
 
@@ -31,9 +32,10 @@ export default defineBackground(() => {
     extensionOrigin: new URL(chrome.runtime.getURL('/')).origin,
     load: async () => {
       await isLocked;
-      return (await chrome.storage.session.get(STATE_KEY))[STATE_KEY];
+      return chrome.storage.session.get([STATE_KEY, PAYLOADS_KEY]);
     },
     save: (state) => chrome.storage.session.set({ [STATE_KEY]: state }),
+    savePayloads: (payloads) => chrome.storage.session.set({ [PAYLOADS_KEY]: payloads }),
     allowlist: async () => settingsSchema.parse(await readLocal(SETTINGS_KEY)).allowlist,
     sendToTab,
     activeTab: async () => toTab((await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]),
@@ -63,7 +65,8 @@ async function readLocal(key: string): Promise<unknown> {
 
 /** Only web pages can be observed. Browser pages and other extensions are out of bounds. */
 function toTab(tab: chrome.tabs.Tab | undefined): Tab | undefined {
-  const url = tab?.pendingUrl || tab?.url;
+  // The page shown now, not the one it may be on its way to: that decides which origin owns a value.
+  const url = tab?.url || tab?.pendingUrl;
   if (tab?.id === undefined || !url || !/^https?:/.test(url)) return undefined;
   return { id: tab.id, url };
 }

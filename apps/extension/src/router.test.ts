@@ -11,12 +11,12 @@ const panel: Sender = { id: 'abc', origin: EXTENSION, url: `${EXTENSION}/sidepan
 const content = (origin: string, tabId = 1): Sender => ({ id: 'abc', origin, url: `${origin}/kyc`, tabId });
 
 let deps: RouterDeps;
-let stored: unknown;
+let stored: { state: unknown; payloads: unknown };
 let broadcasts: Msg[];
 let tabReply: (msg: Msg, tabId: number) => Promise<unknown>;
 
 beforeEach(() => {
-  stored = undefined;
+  stored = { state: undefined, payloads: undefined };
   broadcasts = [];
   tabReply = async () => ({ type: 'act_result', result: { ok: true } });
   let counter = 0;
@@ -24,7 +24,8 @@ beforeEach(() => {
     extensionId: 'abc',
     extensionOrigin: EXTENSION,
     load: async () => stored,
-    save: async (state) => void (stored = JSON.parse(JSON.stringify(state))),
+    save: async (state) => void (stored = { ...stored, state: JSON.parse(JSON.stringify(state)) }),
+    savePayloads: async (payloads) => void (stored = { ...stored, payloads: JSON.parse(JSON.stringify(payloads)) }),
     allowlist: async () => [],
     sendToTab: vi.fn(async (tabId, msg) => tabReply(msg, tabId)),
     activeTab: async () => ({ id: 1, url: `${BANK}/kyc` }),
@@ -166,7 +167,7 @@ describe('tokenize', () => {
   });
 
   it('refuses to run on a corrupt vault instead of starting an empty one', async () => {
-    stored = { vault: { entries: 'bad' } };
+    stored = { ...stored, state: { vault: { entries: 'bad' } } };
     await expect(router().handle(tokenize(AADHAAR), content(BANK))).rejects.toThrow(/vault snapshot/i);
   });
 });
