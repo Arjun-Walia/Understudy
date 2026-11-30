@@ -71,7 +71,7 @@ export const ledgerEventSchema = z.object({
 
 export const payloadSchema = z.object({ ts: z.number(), url: z.string(), body: z.string() });
 
-export const PROVIDERS = ['anthropic', 'gemini', 'ollama'] as const;
+export const PROVIDERS = ['anthropic', 'gemini', 'ollama', 'deepseek'] as const;
 
 const msgSchema = z.discriminatedUnion('type', [
   // Agent loop: the panel asks the worker, which asks the content script.

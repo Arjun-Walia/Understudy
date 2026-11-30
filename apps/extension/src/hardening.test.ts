@@ -206,3 +206,34 @@ describe('M3: a storage error is not remembered', () => {
     expect(await r.handle(tokenize(AADHAAR), content(BANK))).toMatchObject({ verified: true });
   });
 });
+
+describe('arguments sent as JSON inside a string', () => {
+  const nested = (value: string) =>
+    JSON.stringify({
+      messages: [{ tool_calls: [{ function: { name: 'type', arguments: JSON.stringify({ id: 'e1', text: value }) } }] }],
+    });
+
+  it('finds a known secret that the inner JSON escapes', () => {
+    const vault = new TokenVault();
+    vault.tokenFor('PASSWORD', 'pa"ss\word-91', BANK);
+    expect(findLeak(nested('pa"ss\word-91'), vault)).toEqual({ reason: 'known_value' });
+  });
+
+  /** Every character as a \uXXXX escape: plain to a JSON parser, unreadable to anything else. */
+  const escaped = (text: string) =>
+    [...text].map((ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`).join('');
+
+  it('finds an ID written with unicode escapes in the inner JSON', () => {
+    const body = JSON.stringify({ arguments: `{"text":"${escaped(AADHAAR)}"}` });
+    expect(findLeak(body, new TokenVault())).toEqual({ reason: 'detected', kind: 'AADHAAR' });
+  });
+
+  it('looks through more than one layer', () => {
+    const body = JSON.stringify({ a: JSON.stringify({ b: `{"c":"${escaped(AADHAAR)}"}` }) });
+    expect(findLeak(body, new TokenVault())).toEqual({ reason: 'detected', kind: 'AADHAAR' });
+  });
+
+  it('passes tokens', () => {
+    expect(findLeak(nested('[[PASSWORD_1]]'), new TokenVault())).toBeNull();
+  });
+});

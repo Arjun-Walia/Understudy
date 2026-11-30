@@ -84,14 +84,27 @@ interface Leaf {
 }
 
 function* leaves(value: unknown): Generator<Leaf> {
-  if (typeof value === 'string') yield { text: value, isKey: false };
-  else if (typeof value === 'number') yield { text: String(value), isKey: false };
+  if (typeof value === 'string') {
+    yield { text: value, isKey: false };
+    // Some providers carry tool arguments as JSON in a string, where escapes would hide a value.
+    const inner = parseNested(value);
+    if (inner !== undefined) yield* leaves(inner);
+  } else if (typeof value === 'number') yield { text: String(value), isKey: false };
   else if (Array.isArray(value)) for (const item of value) yield* leaves(item);
   else if (value !== null && typeof value === 'object') {
     for (const [key, item] of Object.entries(value)) {
       yield { text: key, isKey: true };
       yield* leaves(item);
     }
+  }
+}
+
+function parseNested(text: string): unknown {
+  if (!/^\s*[[{"]/.test(text)) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
   }
 }
 

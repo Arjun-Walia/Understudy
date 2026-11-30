@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { endpointFor, providerConfigSchema } from './providers';
 
-const config = providerConfigSchema.parse({ anthropicKey: 'a-key', geminiKey: 'g-key' });
+const config = providerConfigSchema.parse({ anthropicKey: 'a-key', geminiKey: 'g-key', deepseekKey: 'd-key' });
 
 describe('endpointFor', () => {
   it.each([
     ['anthropic', 'https://api.anthropic.com/v1/messages', 'x-api-key', 'a-key'],
     ['gemini', /^https:\/\/generativelanguage\.googleapis\.com\//, 'x-goog-api-key', 'g-key'],
+    ['deepseek', 'https://api.deepseek.com/chat/completions', 'Authorization', 'Bearer d-key'],
   ] as const)('%s sends the key in a header, never in the address', (provider, url, header, key) => {
     const endpoint = endpointFor(provider, config);
     expect(endpoint.url).toMatch(url);
@@ -14,7 +15,7 @@ describe('endpointFor', () => {
     expect(endpoint.headers[header]).toBe(key);
   });
 
-  it.each(['anthropic', 'gemini'] as const)('asks for a missing %s key', (provider) => {
+  it.each(['anthropic', 'gemini', 'deepseek'] as const)('asks for a missing %s key', (provider) => {
     expect(() => endpointFor(provider, providerConfigSchema.parse(undefined))).toThrow(/API key/);
   });
 
