@@ -33,22 +33,36 @@ export default defineContentScript({
         return;
       }
       if (msg?.type !== 'observe' && msg?.type !== 'act') return;
-      void answer(msg).then(reply);
+      void answer(msg, overlay).then(reply);
       return true;
     });
   },
 });
 
-async function answer(msg: Extract<Msg, { type: 'observe' | 'act' }>): Promise<Msg> {
+async function answer(msg: Extract<Msg, { type: 'observe' | 'act' }>, overlay: Overlay): Promise<Msg> {
   try {
-    if (msg.type === 'act') return { type: 'act_result', result: await act(msg.action) };
+    if (msg.type === 'act') {
+      const result = await act(msg.action);
+      decorate(() => overlay.acted(msg.action, result));
+      return { type: 'act_result', result };
+    }
     await domReady();
+    decorate(() => overlay.reading());
     await delay(SETTLE_MS);
     return { type: 'observe_result', ok: true, observation: await snapshot() };
   } catch (error) {
     if (msg.type === 'act') return { type: 'act_result', result: { ok: false, reason: 'error' } };
     const reason = error instanceof Error ? error.message : 'Unexpected error';
     return { type: 'observe_result', ok: false, error: reason.slice(0, 1_000) };
+  }
+}
+
+/** Drawing may fail on an unusual page. That must not turn an action that happened into an error. */
+function decorate(draw: () => void): void {
+  try {
+    draw();
+  } catch {
+    return;
   }
 }
 
