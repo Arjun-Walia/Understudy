@@ -3,10 +3,12 @@ import {
   parseMsgResult,
   type Action,
   type ActResult,
+  type CheckResult,
   type LedgerEvent,
   type Msg,
   type Observation,
   type Provider,
+  type Question,
 } from '@understudy/core';
 import { PROVIDER_STORAGE_KEY, providerConfigSchema } from '../../src/providers';
 
@@ -31,6 +33,7 @@ export async function* startRun(options: RunOptions): AsyncIterable<LedgerEvent>
     llm: createClient(provider, post(provider), model),
     observe: () => observe(tabId),
     act: (action) => act(action, options),
+    check: (question) => check(question, options),
     maxSteps: MAX_STEPS,
   });
   for await (const event of events) {
@@ -76,6 +79,11 @@ async function act(action: Action, { tabId, signal, askConsent }: RunOptions): P
   if (!(await askConsent(result.token, origin))) return result;
   await send({ type: 'consent', token: result.token, origin });
   return perform(action, tabId);
+}
+
+async function check(question: Question, { tabId, signal }: RunOptions): Promise<CheckResult> {
+  if (signal.aborted) return { ok: false, reason: 'error' };
+  return parseMsgResult(await send({ type: 'check', tabId, question }), 'check_result').result;
 }
 
 async function perform(action: Action, tabId: number): Promise<ActResult> {

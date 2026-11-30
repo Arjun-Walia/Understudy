@@ -1,6 +1,7 @@
 import { parseMsg, parseMsgResult } from '@understudy/core';
 import { useEffect, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { AgentTab } from './AgentTab';
+import { CardsTab } from './CardsTab';
 import { isAlarm } from './describe';
 import { LedgerTab } from './LedgerTab';
 import { LiveBar } from './LiveBar';
@@ -10,7 +11,9 @@ import { SettingsTab } from './SettingsTab';
 import { useUnderstudy } from './store';
 import { targetTab } from './useAgent';
 
-const TABS = { Agent: AgentTab, Ledger: LedgerTab, Sent: SentTab, Settings: SettingsTab };
+const TABS = { Agent: AgentTab, Cards: CardsTab, Ledger: LedgerTab, Sent: SentTab, Settings: SettingsTab };
+/** Events after which the payloads, the cards or the meter are no longer what they were. */
+const REFRESH_ON: readonly string[] = ['egress', 'document_added', 'document_removed', 'checked'];
 type TabName = keyof typeof TABS;
 const TAB_NAMES = Object.keys(TABS) as TabName[];
 
@@ -97,7 +100,7 @@ function useWorkerState(): void {
       // Only the worker broadcasts, and it has no tab. Content scripts also reach this listener.
       if (sender.id !== chrome.runtime.id || sender.tab || msg?.type !== 'ledger') return;
       append(msg.event);
-      if (msg.event.kind === 'egress') void refresh();
+      if (REFRESH_ON.includes(msg.event.kind)) void refresh();
     };
 
     const stopOverlay = followOverlay();

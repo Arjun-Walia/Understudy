@@ -12,9 +12,15 @@ const DROPPED: Record<string, string> = {
   length: 'The model ran out of room',
 };
 
+const CHECK_REFUSALS: Record<string, string> = {
+  limit_reached: 'Not answered: the limit is reached',
+  not_a_document_value: 'Not answered: not a value of a card added for this site',
+  error: 'Not answered: the question failed',
+};
+
 /** Refusals that stopped something. Waiting for the user's own approval is not one of them. */
 export function isAlarm({ kind, detail }: LedgerEvent): boolean {
-  return kind === 'leak_blocked' || (kind === 'refused' && detail.reason !== 'needs_consent');
+  return kind === 'leak_blocked' || kind === 'check_refused' || (kind === 'refused' && detail.reason !== 'needs_consent');
 }
 
 /** One line for the ledger. Built from kinds, tokens and origins only, never from values. */
@@ -34,9 +40,24 @@ export function describeEvent({ kind, detail }: LedgerEvent): string {
       return `Sent ${detail.chars} characters to the model`;
     case 'leak_blocked':
       return `Blocked: ${detail.reason}`;
+    case 'document_added':
+      return `Added card ${detail.id}: ${tokensIn(detail).join(', ')}`;
+    case 'document_removed':
+      return `Removed card ${detail.id}`;
+    case 'checked':
+      return [describeQuestion(detail), detail.answer].filter(Boolean).join(': ');
+    case 'check_refused':
+      return `${CHECK_REFUSALS[String(detail.reason)] ?? 'Not answered'}. ${describeQuestion(detail)}`;
     case 'dropped':
       return [DROPPED[String(detail.reason)] ?? 'Ignored a message', detail.message].filter(Boolean).join(': ');
   }
+}
+
+function describeQuestion({ question, tokens, years }: LedgerEvent['detail']): string {
+  const [a = '', b = ''] = Array.isArray(tokens) ? tokens.map(String) : [];
+  if (question === 'same_name') return `Same name ${a} ${b}`;
+  if (question === 'same_birth_date') return `Same birth date ${a} ${b}`;
+  return years === undefined ? `Age of ${a}` : `At least ${years}, ${a}`;
 }
 
 /** The worker lists the tokens. The agent loop reports what it typed, which may hold other words. */
