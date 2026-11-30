@@ -65,7 +65,7 @@ function write(el: Element, value: string): boolean {
     announce(el);
     return true;
   }
-  const chosen = el.tagName === 'SELECT' ? optionValue(el as HTMLSelectElement, value) : value;
+  const chosen = el.tagName === 'SELECT' ? optionValue(el as HTMLSelectElement, value) : forField(el, value);
   if (chosen === undefined) return false;
   setNativeValue(el, chosen);
   announce(el);
@@ -81,6 +81,12 @@ function setNativeValue(el: Field, value: string): void {
     SELECT: view.HTMLSelectElement,
   }[el.tagName as 'INPUT' | 'TEXTAREA' | 'SELECT'];
   Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(el, value);
+}
+
+/** A date field accepts year-month-day only, whatever it shows. */
+function forField(el: Field, value: string): string {
+  const date = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+  return el.type === 'date' && date ? `${date[3]}-${date[2]}-${date[1]}` : value;
 }
 
 function optionValue(el: HTMLSelectElement, wanted: string): string | undefined {

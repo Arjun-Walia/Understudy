@@ -18,6 +18,7 @@ import {
   type Provider,
   type TokenVault,
 } from '@understudy/core';
+import { createDocumentDesk, withDocuments } from './documents';
 import { findLeak } from './egress';
 import { disarmTokens, maskTokens, tokensStandAlone } from './mask';
 import { StateStore, type State, type StateStorage } from './state';
@@ -72,6 +73,9 @@ const PANEL_TYPES: ReadonlySet<Msg['type']> = new Set<Msg['type']>([
   'llm_fetch',
   'state_request',
   'overlay',
+  'document_add',
+  'document_remove',
+  'check',
 ]);
 const CONTENT_TYPES: ReadonlySet<Msg['type']> = new Set<Msg['type']>(['tokenize', 'rehydrate', 'ledger']);
 
@@ -95,6 +99,8 @@ export function createRouter(deps: RouterDeps): Router {
     s.events = [...s.events, event].slice(-MAX_EVENTS);
     deps.broadcast({ type: 'ledger', event });
   };
+
+  const desk = createDocumentDesk({ store, now: deps.now, log });
 
   const drop = async (detail: Record<string, unknown>): Promise<undefined> => {
     log(await store.get(), 'dropped', detail);
@@ -126,6 +132,16 @@ export function createRouter(deps: RouterDeps): Router {
         const tab = await target(msg.tabId);
         return tab ? tokenize(msg, new URL(tab.url).origin, sanitizeTask) : drop({ reason: 'no_tab' });
       }
+      case 'document_add':
+      case 'check': {
+        // Read from the browser at the time of asking: a tab that moved on is another site.
+        const tab = await deps.tab(msg.tabId);
+        if (!tab) return drop({ reason: 'no_tab' });
+        const { origin } = new URL(tab.url);
+        return msg.type === 'check' ? desk.check(msg, origin) : desk.add(msg, origin);
+      }
+      case 'document_remove':
+        return desk.remove(msg);
       case 'consent':
         return consent(msg);
       case 'llm_fetch':
@@ -134,7 +150,13 @@ export function createRouter(deps: RouterDeps): Router {
         return overlay(msg);
       case 'state_request': {
         const s = await store.get();
-        return { type: 'state_result', events: [...s.events], payloads: s.recorder.all() };
+        return {
+          type: 'state_result',
+          events: [...s.events],
+          payloads: s.recorder.all(),
+          documents: s.vault.documents(),
+          revealed: s.leaks.revealed(),
+        };
       }
       default:
         return undefined;
@@ -176,6 +198,8 @@ export function createRouter(deps: RouterDeps): Router {
     const result = rehydrate(msg.text, s.vault, { origin, allow: await deps.allowlist() });
     if (result.ok) {
       const tokens = (msg.text.match(/\[\[[A-Z_]+_[0-9]+\]\]/g) ?? []).filter((token) => s.vault.resolve(token));
+      // From here on this site may echo the value.
+      for (const token of tokens) s.vault.recordRelease(token, origin);
       if (tokens.length > 0) log(s, 'rehydrated', { tokens, origin });
     } else {
       log(s, 'refused', { token: result.token, reason: result.reason, origin });
@@ -207,8 +231,9 @@ export function createRouter(deps: RouterDeps): Router {
       if (!tab) throw new Error('There is no page to observe');
       const reply = parseMsgResult(await deps.sendToTab(tab.id, { type: 'observe' }), 'observe_result');
       if (!reply.ok) throw new Error(reply.error);
-      assertClean(reply.observation, s.vault, new URL(tab.url).origin);
-      return reply;
+      const { origin } = new URL(tab.url);
+      assertClean(reply.observation, s.vault, origin);
+      return { ...reply, observation: withDocuments(reply.observation, s, origin) };
     } catch (error) {
       const reason = messageOf(error);
       log(s, 'leak_blocked', { reason });

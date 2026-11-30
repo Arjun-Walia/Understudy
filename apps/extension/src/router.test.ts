@@ -282,7 +282,11 @@ describe('observe', () => {
 
   it('returns a verified observation from the active tab', async () => {
     tabReply = async () => ({ type: 'observe_result', ok: true, observation });
-    expect(await router().handle({ type: 'observe' }, panel)).toEqual({ type: 'observe_result', ok: true, observation });
+    expect(await router().handle({ type: 'observe' }, panel)).toEqual({
+      type: 'observe_result',
+      ok: true,
+      observation: { ...observation, documents: [] },
+    });
     expect(deps.sendToTab).toHaveBeenCalledWith(1, { type: 'observe' });
   });
 

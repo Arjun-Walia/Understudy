@@ -114,5 +114,6 @@ const FIXED_TEXT: ReadonlySet<string> = new Set([
   ...[...leaves(TOOLS)].map((leaf) => leaf.text),
   ...Object.values(MODELS),
   ...['user', 'assistant', 'system', 'tool', 'model', 'function', 'text', 'ephemeral', 'default', 'ok'],
+  ...['yes', 'no', 'unsure', 'Failed: limit_reached', 'Failed: not_a_document_value'],
   ...['tool_use', 'tool_result', 'thinking', 'redacted_thinking', 'Failed: not_found', 'Failed: error'],
 ]);
