@@ -55,7 +55,7 @@ export function App() {
     <main className="panel" data-direction={direction} style={{ '--events': events.length } as CSSProperties}>
       <header className="masthead">
         <h1><img src="/brand/wordmark-black.svg" alt="Understudy" /></h1>
-        <img className="masthead-symbol" src="/brand/asterisk-black.svg" alt="" />
+        <img className="masthead-symbol" src="/brand/envelope-black.svg" alt="" />
       </header>
       <LiveBar />
       <nav role="tablist" aria-label="Views" className="tabs" onKeyDown={moveTab}>

@@ -35,8 +35,8 @@
 .button .glyph-slot .glyph + .glyph { transform: translate(-110%, 110%); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .masthead-symbol { transition: rotate .8s var(--ease), scale .3s var(--ease); rotate: calc(var(--events, 0) * 45deg); }
-  .masthead-symbol:hover { scale: 1.25; }
+  .masthead-symbol { transition: scale .3s var(--ease); }
+  .masthead-symbol:hover { scale: 1.15; }
   .masthead h1 img { animation: reveal-up .5s var(--ease) both; }
 
   .live-state i { animation: live 1.6s steps(2, jump-none) infinite; }
