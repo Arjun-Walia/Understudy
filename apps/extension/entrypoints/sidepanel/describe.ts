@@ -2,7 +2,7 @@ import type { LedgerEvent } from '@understudy/core';
 
 const REFUSALS: Record<string, string> = {
   origin_mismatch: 'Refused: wrong site',
-  needs_consent: 'Refused: needs your approval',
+  needs_consent: 'Held for your approval',
 };
 
 const DROPPED: Record<string, string> = {
@@ -11,6 +11,11 @@ const DROPPED: Record<string, string> = {
   refusal: 'The model declined to continue',
   length: 'The model ran out of room',
 };
+
+/** Refusals that stopped something. Waiting for the user's own approval is not one of them. */
+export function isAlarm({ kind, detail }: LedgerEvent): boolean {
+  return kind === 'leak_blocked' || (kind === 'refused' && detail.reason !== 'needs_consent');
+}
 
 /** One line for the ledger. Built from kinds, tokens and origins only, never from values. */
 export function describeEvent({ kind, detail }: LedgerEvent): string {
@@ -22,7 +27,7 @@ export function describeEvent({ kind, detail }: LedgerEvent): string {
     case 'tokenized':
       return `Replaced with ${detail.token}`;
     case 'rehydrated':
-      return Array.isArray(detail.tokens) ? `Entered ${detail.tokens.join(', ')}` : 'Entered a stored value';
+      return `Entered ${tokensIn(detail).join(', ') || 'a stored value'}`;
     case 'refused':
       return REFUSALS[String(detail.reason)] ?? 'Refused';
     case 'egress':
@@ -32,6 +37,12 @@ export function describeEvent({ kind, detail }: LedgerEvent): string {
     case 'dropped':
       return [DROPPED[String(detail.reason)] ?? 'Ignored a message', detail.message].filter(Boolean).join(': ');
   }
+}
+
+/** The worker lists the tokens. The agent loop reports what it typed, which may hold other words. */
+function tokensIn({ tokens, text }: LedgerEvent['detail']): string[] {
+  if (Array.isArray(tokens)) return tokens.map(String);
+  return typeof text === 'string' ? (text.match(/\[\[[A-Z_]+_[0-9]+\]\]/g) ?? []) : [];
 }
 
 export function timeOf({ ts }: Pick<LedgerEvent, 'ts'>): string {

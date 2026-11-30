@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "wxt",
     "build": "wxt build",
+    "zip": "wxt zip --browser chrome --mv3",
     "postinstall": "wxt prepare",
     "test": "vitest run --passWithNoTests",
     "typecheck": "wxt prepare && tsc --noEmit"
@@ -18,13 +19,11 @@
     "zustand": "5.1.0"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "4.3.5",
     "@types/chrome": "0.3.9",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitest/coverage-v8": "5.1.2",
     "@wxt-dev/module-react": "1.2.2",
-    "tailwindcss": "4.3.5",
     "vitest": "5.1.2",
     "wxt": "0.21.5"
   }

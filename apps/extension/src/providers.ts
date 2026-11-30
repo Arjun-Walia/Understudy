@@ -11,6 +11,7 @@ export const providerConfigSchema = z
   .object({
     anthropicKey: z.string().trim().default(''),
     geminiKey: z.string().trim().default(''),
+    deepseekKey: z.string().trim().default(''),
     ollamaUrl: z.string().trim().default(DEFAULT_OLLAMA),
     ollamaModel: z.string().trim().default(MODELS.ollama),
   })
@@ -35,6 +36,11 @@ export function endpointFor(provider: Provider, config: ProviderConfig): Endpoin
       return {
         url: `https://generativelanguage.googleapis.com/v1beta/models/${MODELS.gemini}:generateContent`,
         headers: { 'x-goog-api-key': required(config.geminiKey, 'Gemini') },
+      };
+    case 'deepseek':
+      return {
+        url: 'https://api.deepseek.com/chat/completions',
+        headers: { Authorization: `Bearer ${required(config.deepseekKey, 'DeepSeek')}` },
       };
     case 'ollama':
       return { url: new URL('/api/chat', loopback(config.ollamaUrl)).href, headers: {} };

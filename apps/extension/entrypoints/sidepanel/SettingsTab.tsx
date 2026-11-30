@@ -1,11 +1,13 @@
 import { PROVIDERS, type Provider } from '@understudy/core';
 import { useEffect, useState, type FormEvent } from 'react';
 import { PROVIDER_STORAGE_KEY, providerConfigSchema, type ProviderConfig } from '../../src/providers';
+import { Glyph } from './glyphs';
 import { useUnderstudy } from './store';
 
 const PROVIDER_NAMES: Record<Provider, string> = {
   anthropic: 'Anthropic',
   gemini: 'Gemini',
+  deepseek: 'DeepSeek',
   ollama: 'Ollama, on this computer',
 };
 
@@ -18,6 +20,7 @@ interface FieldSpec {
 const PROVIDER_FIELDS: Record<Provider, FieldSpec[]> = {
   anthropic: [{ key: 'anthropicKey', label: 'Anthropic API key', type: 'password' }],
   gemini: [{ key: 'geminiKey', label: 'Gemini API key', type: 'password' }],
+  deepseek: [{ key: 'deepseekKey', label: 'DeepSeek API key', type: 'password' }],
   ollama: [
     { key: 'ollamaUrl', label: 'Address', type: 'text' },
     { key: 'ollamaModel', label: 'Model', type: 'text' },
@@ -26,7 +29,7 @@ const PROVIDER_FIELDS: Record<Provider, FieldSpec[]> = {
 
 export function SettingsTab() {
   return (
-    <div className="flex flex-col gap-8">
+    <div className="settings">
       <ProviderSettings />
       <Allowlist />
     </div>
@@ -52,9 +55,10 @@ function ProviderSettings() {
   };
 
   return (
-    <section className="flex flex-col gap-4">
-      <label className="flex flex-col gap-2 text-sm font-medium text-white">
-        Model
+    <section className="settings-section stack">
+      <h2 className="display section-title">Model</h2>
+      <label className="stack label">
+        Provider
         <select
           value={provider}
           onChange={(e) => void updateSettings({ provider: e.target.value as Provider })}
@@ -69,7 +73,7 @@ function ProviderSettings() {
       </label>
       {config &&
         PROVIDER_FIELDS[provider].map(({ key, label, type }) => (
-          <label key={key} className="flex flex-col gap-2 text-sm font-medium text-white">
+          <label key={key} className="stack label">
             {label}
             <input
               type={type}
@@ -81,6 +85,7 @@ function ProviderSettings() {
             />
           </label>
         ))}
+      {provider === 'ollama' && <p className="local-note"><Glyph name="check" /> Model requests go to Ollama on this computer.</p>}
     </section>
   );
 }
@@ -103,10 +108,11 @@ function Allowlist() {
   };
 
   return (
-    <section className="flex flex-col gap-4">
-      <form onSubmit={(e) => void add(e)} className="flex flex-col gap-2">
-        <label className="flex flex-col gap-2 text-sm font-medium text-white">
-          Allowed sites
+    <section className="settings-section stack">
+      <h2 className="display section-title">Allowed sites</h2>
+      <form onSubmit={(e) => void add(e)} className="stack">
+        <label className="stack label">
+          Site origin
           <input
             value={entry}
             onChange={(e) => setEntry(e.target.value)}
@@ -114,22 +120,22 @@ function Allowlist() {
             className="field"
           />
         </label>
-        <p className="text-sm">Any stored value may be entered on these sites. Leave empty to keep values on the site they came from.</p>
+        <p className="supporting">Any stored value may be entered on these sites. Leave this list empty to restrict values to their original site.</p>
         {error && (
-          <p role="alert" className="text-sm text-lime">
+          <p role="alert" className="setting-error">
             {error}
           </p>
         )}
-        <button type="submit" disabled={entry.trim() === ''} className="button-quiet self-start">
-          Allow site
+        <button type="submit" disabled={entry.trim() === ''} className="button button-dark">
+          Allow site <Glyph name="arrow" />
         </button>
       </form>
-      <ul className="flex flex-col gap-2">
+      <ul className="allowlist">
         {allowlist.map((origin) => (
-          <li key={origin} className="flex items-center justify-between gap-4 text-sm text-white">
+          <li key={origin}>
             {origin}
             <button
-              className="text-gray underline hover:text-lime"
+              type="button"
               aria-label={`Remove ${origin}`}
               onClick={() => void updateSettings({ allowlist: allowlist.filter((o) => o !== origin) })}
             >

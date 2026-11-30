@@ -1,0 +1,31 @@
+.privacy { background: var(--white); }
+.privacy .site-header { background: var(--gray); }
+.privacy main { padding-top: var(--header-height); }
+.policy-intro {
+  display: grid;
+  gap: 26px;
+  padding: clamp(55px, 9vw, 140px) var(--gutter) clamp(38px, 7vw, 102px);
+  background: var(--lime);
+}
+.policy-heading { display: flex; align-items: center; gap: clamp(13px, 2.5vw, 36px); }
+.policy-heading svg { flex: none; width: clamp(48px, 9.3vw, 140px); }
+.policy-heading h1 { font: 400 clamp(70px, 15vw, 217px)/.82 var(--display); text-transform: uppercase; }
+.policy-intro > p { max-width: 45ch; font-size: clamp(17px, 2vw, 26px); }
+.policy-layout { display: grid; grid-template-columns: minmax(145px, 1fr) minmax(0, 3fr); gap: clamp(25px, 5vw, 80px); max-width: 1400px; margin: 0 auto; padding: clamp(32px, 7vw, 100px) var(--gutter); }
+.policy-nav { position: sticky; top: calc(var(--header-height) + 20px); align-self: start; display: grid; align-content: start; }
+.policy-nav a { padding: 10px 0; border-bottom: 1px solid var(--gray); text-decoration: none; }
+.policy-nav a:hover, .policy-nav a:focus-visible { text-decoration: underline; text-underline-offset: 4px; }
+.policy-section { padding: 29px 0; border-top: 2px solid; }
+.policy-section h2 { font: 400 clamp(36px, 4.8vw, 70px)/.93 var(--display); text-transform: uppercase; margin-bottom: 15px; }
+.policy-section p { max-width: 64ch; margin-top: 12px; }
+.policy-section a { text-underline-offset: 3px; }
+.setup-download { justify-self: start; color: var(--lime); }
+.setup-download::before, .setup-download:hover::before { background: var(--black); }
+.setup-download:focus-visible { outline-color: var(--black); }
+.setup-steps { display: grid; gap: 10px; max-width: 66ch; margin: 0; padding-left: 1.5rem; }
+@media (max-width: 767px) {
+  .privacy .navigation, .js .privacy .navigation { display: flex; justify-content: end; }
+  .privacy .site-header { flex-wrap: nowrap; }
+  .policy-layout { grid-template-columns: 1fr; }
+  .policy-nav { position: static; }
+}

@@ -6,9 +6,11 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "build": "pnpm -F @understudy/extension build",
+    "build:site": "node apps/landing/build.mjs && pnpm -F @understudy/extension zip && node apps/landing/stage.mjs",
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck && tsc --noEmit -p e2e/tsconfig.json",
     "e2e": "playwright test",
+    "screenshots": "playwright test --config playwright.shots.config.ts",
     "check": "pnpm typecheck && pnpm test && pnpm build && pnpm e2e"
   },
   "devDependencies": {

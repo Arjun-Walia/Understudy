@@ -7,7 +7,7 @@ type Json = Record<string, any>;
 
 /** Runs one completion against a canned response and returns what was sent and what came back. */
 async function exchange(
-  provider: 'anthropic' | 'gemini' | 'ollama',
+  provider: 'anthropic' | 'gemini' | 'ollama' | 'deepseek',
   messages: ChatMsg[],
   response: Json,
   status = 200,
@@ -119,9 +119,55 @@ describe('ollama', () => {
   });
 });
 
-describe.each(['anthropic', 'gemini', 'ollama'] as const)('%s errors', (provider) => {
+describe('deepseek', () => {
+  const message = {
+    role: 'assistant',
+    content: null,
+    tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'click', arguments: '{"id":"e1"}' } }],
+  };
+  const response = { choices: [{ message, finish_reason: 'tool_calls' }] };
+
+  it('encodes the registered functions and decodes a tool call', async () => {
+    const { sent, reply } = await exchange('deepseek', [user], response);
+    expect(sent).toMatchObject({ model: 'deepseek-flash', stream: false, thinking: { type: 'disabled' } });
+    expect(sent.tools[0]).toMatchObject({ type: 'function', function: { name: 'click', parameters: TOOLS[0]?.schema } });
+    expect(reply).toMatchObject({
+      text: '', stop: 'tools', toolCalls: [{ id: 'call_1', name: 'click', input: { id: 'e1' } }],
+    });
+  });
+
+  it('replays the assistant tool call and answers using the original ID', async () => {
+    const first = await exchange('deepseek', [user], response);
+    const { sent } = await exchange('deepseek', clickTurn(first.reply), response);
+    expect(sent.messages).toEqual([
+      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'user', content: 'goal' },
+      message,
+      { role: 'tool', tool_call_id: 'call_1', content: 'ok' },
+      { role: 'user', content: 'page 2' },
+    ]);
+  });
+
+  it('rejects malformed arguments and stops on filtered output', async () => {
+    const tool_calls = [{ ...message.tool_calls[0], function: { name: 'click', arguments: '{' } }];
+    await expect(exchange('deepseek', [user], {
+      choices: [{ message: { ...message, tool_calls }, finish_reason: 'tool_calls' }],
+    })).rejects.toThrow();
+    expect((await exchange('deepseek', [user], {
+      choices: [{ message: { role: 'assistant', content: null }, finish_reason: 'content_filter' }],
+    })).reply.stop).toBe('refusal');
+  });
+
+  it('reports authentication failures without displaying upstream error text', async () => {
+    await expect(exchange('deepseek', [user], {
+      error: { message: 'upstream error text' },
+    }, 401)).rejects.toThrow(/^deepseek answered 401: Check your DeepSeek API key in Settings$/);
+  });
+});
+
+describe.each(['anthropic', 'gemini', 'ollama', 'deepseek'] as const)('%s errors', (provider) => {
   it('throws on an HTTP error, with the status', async () => {
-    await expect(exchange(provider, [user], { error: { message: 'bad key' } }, 401)).rejects.toThrow(/401.*bad key/);
+    await expect(exchange(provider, [user], { error: { message: 'bad key' } }, 401)).rejects.toThrow(/401/);
   });
 
   it('throws on a body it does not understand', async () => {

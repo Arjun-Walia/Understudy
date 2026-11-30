@@ -45,8 +45,12 @@ export function useAgent(): AgentView {
     try {
       const tabId = await targetTab();
       const options = { goal, tabId, provider, signal: controller.signal, askConsent };
-      for await (const event of startRun(options)) setSteps((all) => [...all, event]);
-      setStatus(controller.signal.aborted ? 'Stopped' : 'Finished');
+      let stopped = false;
+      for await (const event of startRun(options)) {
+        setSteps((all) => [...all, event]);
+        if (event.kind === 'leak_blocked' || event.kind === 'dropped') stopped = true;
+      }
+      setStatus(stopped || controller.signal.aborted ? 'Stopped' : 'Finished');
     } catch (error) {
       setStatus(`Stopped: ${error instanceof Error ? error.message : 'unexpected error'}`);
     } finally {

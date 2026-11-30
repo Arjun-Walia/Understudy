@@ -204,8 +204,9 @@ test.describe('dom', () => {
       const rows = Array.from({ length: 400 }, (_, i) => `<p>Row ${i} <b>order</b> note ${i * 7}</p>`);
       document.body.insertAdjacentHTML('beforeend', rows.join(''));
     });
-    await panel.observe();
-    const { scanMs } = await panel.observe();
-    expect(scanMs).toBeLessThan(50);
+    // One sample measures whatever else the computer was doing. The median measures the scan.
+    const samples: number[] = [];
+    for (let i = 0; i < 5; i++) samples.push((await panel.observe()).scanMs!);
+    expect(samples.toSorted((a, b) => a - b)[2]).toBeLessThan(50);
   });
 });

@@ -10,6 +10,7 @@ const MAX_TOKENS = 16_000;
 export const MODELS: Record<Provider, string> = {
   anthropic: 'claude-opus-5-5',
   gemini: 'gemini-flash-latest',
+  deepseek: 'deepseek-flash',
   ollama: 'qwen3:8b',
 };
 
@@ -26,7 +27,8 @@ export function createClient(provider: Provider, post: Post, model: string = MOD
       const response = await post(JSON.stringify(adapter.encode(req, model)));
       const parsed = parseJson(response.body);
       if (response.status < 200 || response.status >= 300) {
-        throw new Error(`${provider} answered ${response.status}: ${errorMessage(parsed)}`);
+        const detail = provider === 'deepseek' ? deepseekError(response.status) : errorMessage(parsed);
+        throw new Error(`${provider} answered ${response.status}: ${detail}`);
       }
       return adapter.decode(parsed);
     },
@@ -47,6 +49,13 @@ function errorMessage(raw: unknown): string {
   const parsed = errorSchema.safeParse(raw);
   if (!parsed.success) return 'no details';
   return typeof parsed.data.error === 'string' ? parsed.data.error : parsed.data.error.message;
+}
+
+function deepseekError(status: number): string {
+  if (status === 401 || status === 403) return 'Check your DeepSeek API key in Settings';
+  if (status === 402) return 'Check your DeepSeek account balance';
+  if (status === 429) return 'DeepSeek rate limit reached';
+  return 'DeepSeek could not complete the request';
 }
 
 // ---- Anthropic -------------------------------------------------------------------------------
@@ -180,10 +189,7 @@ const ollama: Adapter = {
   encode: (req, model) => ({
     model,
     stream: false,
-    tools: req.tools.map(({ name, description, schema }) => ({
-      type: 'function',
-      function: { name, description, parameters: schema },
-    })),
+    tools: functionTools(req.tools),
     messages: [{ role: 'system', content: req.system }, ...req.messages.flatMap(ollamaMessages)],
   }),
   decode(raw) {
@@ -203,4 +209,73 @@ function ollamaMessages(msg: ChatMsg): unknown[] {
   return [...results, { role: 'user', content: msg.text }];
 }
 
-const ADAPTERS: Record<Provider, Adapter> = { anthropic, gemini, ollama };
+function functionTools(tools: LlmRequest['tools']) {
+  return tools.map(({ name, description, schema }) => ({
+    type: 'function',
+    function: { name, description, parameters: schema },
+  }));
+}
+
+const deepseekCall = z.object({
+  id: z.string().min(1),
+  type: z.literal('function'),
+  function: z.object({ name: z.string(), arguments: z.string() }),
+});
+
+const deepseekReply = z.object({
+  choices: z.array(z.object({
+    finish_reason: z.enum(['stop', 'length', 'content_filter', 'tool_calls', 'insufficient_system_resource', 'aborted']),
+    message: z.object({
+      role: z.literal('assistant'),
+      content: z.string().nullable(),
+      tool_calls: z.array(deepseekCall).nullish(),
+    }),
+  })).min(1),
+});
+
+const deepseek: Adapter = {
+  encode: (req, model) => ({
+    model,
+    stream: false,
+    thinking: { type: 'disabled' },
+    tools: functionTools(req.tools),
+    messages: [{ role: 'system', content: req.system }, ...req.messages.flatMap(deepseekMessages)],
+  }),
+  decode(raw) {
+    const reply = deepseekReply.safeParse(raw);
+    const choice = reply.data?.choices[0];
+    if (!choice) throw new Error('DeepSeek returned an invalid completion');
+    const { message, finish_reason } = choice;
+    if (finish_reason === 'aborted' || finish_reason === 'insufficient_system_resource') {
+      throw new Error('DeepSeek interrupted the completion');
+    }
+    const text = message.content ?? '';
+    if (finish_reason === 'content_filter') return { text: '', toolCalls: [], stop: 'refusal' };
+    if (finish_reason === 'length') return { text, toolCalls: [], stop: 'length' };
+    const calls = message.tool_calls ?? [];
+    const inputs = calls.map(({ function: call }) => parseJson(call.arguments));
+    if (inputs.some((input) => input === null || typeof input !== 'object' || Array.isArray(input))) {
+      throw new Error('DeepSeek returned invalid tool arguments');
+    }
+    if ((finish_reason === 'tool_calls') !== (calls.length > 0)) {
+      throw new Error('DeepSeek returned an incomplete tool call');
+    }
+    const toolCalls = calls.map((call, i) => ({ id: call.id, name: call.function.name, input: inputs[i] }));
+    // Normalize the argument JSON so the worker can scan the same text the action will use.
+    const rawCalls = calls.map((call, i) => ({
+      ...call,
+      function: { ...call.function, arguments: JSON.stringify(inputs[i]) },
+    }));
+    const assistant = { role: 'assistant', content: message.content, ...(calls.length && { tool_calls: rawCalls }) };
+    return { text, toolCalls, stop: calls.length ? 'tools' : 'done', raw: assistant };
+  },
+};
+
+function deepseekMessages(msg: ChatMsg): unknown[] {
+  if (msg.role === 'user') return [{ role: 'user', content: msg.text }];
+  if (msg.role === 'assistant') return [msg.reply.raw];
+  const results = msg.results.map(({ id, content }) => ({ role: 'tool', tool_call_id: id, content }));
+  return [...results, { role: 'user', content: msg.text }];
+}
+
+const ADAPTERS: Record<Provider, Adapter> = { anthropic, gemini, ollama, deepseek };

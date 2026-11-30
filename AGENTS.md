@@ -14,6 +14,7 @@ pnpm build                # apps/extension/.output/chrome-mv3
 pnpm e2e                  # Playwright; needs a fresh build first
 pnpm e2e --grep dom       # one area: smoke, dom, agent
 pnpm check                # all of the above, in order
+node apps/landing/build.mjs   # after any change in apps/landing/src or packages/core
 ```
 
 `pnpm e2e` loads the built extension, so always build before running it.
@@ -28,6 +29,8 @@ pnpm check                # all of the above, in order
 | `apps/extension/src/egress.ts` | Record of every byte sent, and the last check before sending. |
 | `apps/extension/src/dom/` | Content-script side: walk, scan, snapshot, act, watch, overlay. Tested by Playwright. |
 | `apps/extension/entrypoints/` | Thin glue to Chrome APIs, and the side panel. |
+| `apps/extension/src/dom/overlay*.ts` | What a person sees on the page: boxes, entered, refused. Decoration: it may never change a result. |
+| `apps/landing/` | Public page. `src/` is bundled with the real detector and vault into `main.js` (generated, committed). Plain files, opens from disk. |
 | `fixtures/`, `e2e/` | Synthetic pages and their Playwright specs. |
 | `packages/vision`, `packages/bench` | Empty until Tasks 9 to 12. |
 
@@ -41,6 +44,12 @@ pnpm check                # all of the above, in order
 6. **Synthetic data only.** Use documented test numbers. Build API-key fixtures at runtime so scanners do not flag them.
 7. **No remote code.** CSP is `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'`.
 8. **Tests first.** Watch the test fail for the right reason, then implement. For a security check, also break the check once and confirm that a test notices.
+
+## Interface rules
+
+- Every animation is inside `@media (prefers-reduced-motion: no-preference)`. Without it, every state is already final.
+- The interactive parts of the landing page run the code the extension ships. Never fake a result and never type a figure by hand.
+- A control that is meant to be pressed does not move by itself.
 
 ## Style
 
