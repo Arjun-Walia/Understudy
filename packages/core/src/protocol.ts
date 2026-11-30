@@ -1,5 +1,8 @@
-import { z } from './zod';
+import { LEAK_LIMIT } from './checks/budget';
+import { checkResultSchema, questionSchema } from './checks/questions';
+import { DOCUMENT_FIELDS, DOCUMENT_TYPES } from './documents/documents';
 import { KINDS, SOURCES } from './types';
+import { z } from './zod';
 
 /** Upper bound for any single text field, so a hostile page cannot flood the worker. */
 const MAX_TEXT = 2_000_000;
@@ -26,6 +29,23 @@ const spanSchema = z.object({
   end: z.number().int().nonnegative().optional(),
   box: boxSchema.optional(),
   domId: id.optional(),
+});
+
+const documentInputSchema = z.strictObject({
+  type: z.enum(DOCUMENT_TYPES),
+  fields: z.strictObject(
+    Object.fromEntries(DOCUMENT_FIELDS.map((field) => [field, z.string().max(200).optional()])) as Record<
+      (typeof DOCUMENT_FIELDS)[number],
+      z.ZodOptional<z.ZodString>
+    >,
+  ),
+});
+
+/** What anyone but the worker may know of a document: that it exists, and tokens. */
+const documentSchema = z.object({
+  id,
+  type: z.enum(DOCUMENT_TYPES),
+  fields: z.partialRecord(z.enum(DOCUMENT_FIELDS), token),
 });
 
 function isWebUrl(value: string): boolean {
@@ -60,12 +80,27 @@ export const observationSchema = z.object({
   /** Time spent reading the page, for the latency budget. */
   scanMs: z.number().nonnegative().optional(),
   verified: z.boolean(),
+  /** Set by the worker. Documents of this site, whatever a page says. */
+  documents: z.array(documentSchema).max(20).optional(),
 });
 
 export const ledgerEventSchema = z.object({
   id,
   ts: z.number(),
-  kind: z.enum(['detected', 'tokenized', 'rehydrated', 'refused', 'egress', 'leak_blocked', 'near_miss', 'dropped']),
+  kind: z.enum([
+    'detected',
+    'tokenized',
+    'rehydrated',
+    'refused',
+    'egress',
+    'leak_blocked',
+    'near_miss',
+    'dropped',
+    'document_added',
+    'document_removed',
+    'checked',
+    'check_refused',
+  ]),
   detail: z.record(z.string(), z.unknown()),
 });
 
@@ -103,6 +138,27 @@ const msgSchema = z.discriminatedUnion('type', [
   ]),
   z.object({ type: z.literal('consent'), token, origin: z.string().max(2_000) }),
 
+  // Documents: the panel brings a card the user confirmed, and questions about it.
+  z.object({
+    type: z.literal('document_add'),
+    tabId: z.number().int().nonnegative(),
+    /** The site the user was shown. The worker reads the real one and refuses when they differ. */
+    origin: z.string().max(2_000),
+    document: documentInputSchema,
+  }),
+  z.discriminatedUnion('ok', [
+    z.object({ type: z.literal('document_result'), ok: z.literal(true), id }),
+    z.object({
+      type: z.literal('document_result'),
+      ok: z.literal(false),
+      /** Fields to correct. Empty when the document could not be stored. */
+      problems: z.array(z.enum(DOCUMENT_FIELDS)),
+    }),
+  ]),
+  z.object({ type: z.literal('document_remove'), id }),
+  z.object({ type: z.literal('check'), tabId: z.number().int().nonnegative(), question: questionSchema }),
+  z.object({ type: z.literal('check_result'), result: checkResultSchema }),
+
   // Model traffic: only the worker may reach the network.
   z.object({ type: z.literal('llm_fetch'), provider: z.enum(PROVIDERS), body: z.string().max(MAX_BODY) }),
   z.discriminatedUnion('ok', [
@@ -122,16 +178,11 @@ const msgSchema = z.discriminatedUnion('type', [
     type: z.literal('state_result'),
     events: z.array(ledgerEventSchema),
     payloads: z.array(payloadSchema),
+    documents: z.array(documentSchema.extend({ origin: z.string() })),
+    /** Per kind, how many people the answers so far can tell apart. */
+    revealed: z.partialRecord(z.enum(KINDS), z.number().int().min(1).max(LEAK_LIMIT)),
   }),
   z.object({ type: z.literal('overlay'), on: z.boolean(), tabId }),
-
-  // Offscreen OCR host (Task 9).
-  z.object({ type: z.literal('ocr_request'), requestId: id, image: z.string().max(MAX_BODY) }),
-  z.object({
-    type: z.literal('ocr_result'),
-    requestId: id,
-    words: z.array(z.object({ text, box: boxSchema, conf: z.number().min(0).max(1) })),
-  }),
 ]);
 
 export type Msg = z.infer<typeof msgSchema>;

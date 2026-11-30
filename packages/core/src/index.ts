@@ -1,4 +1,7 @@
+export * from './checks/budget';
+export * from './checks/questions';
 export * from './detect/text';
+export * from './documents/documents';
 export * from './protocol';
 export * from './types';
 export * from './validators/aadhaar';
