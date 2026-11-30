@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#d9d9d9">
+    <title>Privacy — Understudy</title>
+    <meta name="description" content="How the Understudy extension handles page data, model requests and local storage.">
+    <link rel="icon" type="image/svg+xml" href="brand/mark.svg">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="motion.css">
+    <link rel="stylesheet" href="privacy.css">
+    <script src="main.js" defer></script>
+  </head>
+  <body class="privacy">
+    <a class="skip" href="#privacy">Skip to content</a>
+    <header class="site-header">
+      <a href="index.html" class="brand" aria-label="Understudy home">
+        <img class="brand-light" src="brand/wordmark-black.svg" alt="Understudy" width="165" height="26">
+        <img class="brand-dark" src="brand/wordmark-on-black.svg" alt="" width="165" height="26">
+      </a>
+      <nav class="navigation" aria-label="Main"><a href="index.html">Back to Understudy</a><a href="install.html">Chrome setup</a></nav>
+    </header>
+    <main id="privacy">
+      <div class="policy-intro" data-reveal>
+        <div class="policy-heading">
+          <svg viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 38H25V19L38 6H62L75 19V38H88V94H12ZM39 38H61V25L56 20H44L39 25Z"/></svg>
+          <h1>Privacy</h1>
+        </div>
+        <p>Understudy scans supported web pages for certain IDs and credentials and replaces detected values with tokens before sending observations to a model.</p>
+      </div>
+
+      <div class="policy-layout">
+        <nav class="policy-nav" aria-label="On this page">
+          <a href="#model">What the model receives</a>
+          <a href="#storage">What stays in the browser</a>
+          <a href="#coverage">Site access and coverage</a>
+          <a href="#contact">Contact</a>
+        </nav>
+        <div class="policy-sections">
+          <section id="model" class="policy-section" data-reveal>
+            <h2>What the model receives</h2>
+            <p>Requests include your task, sanitized page observations and the agent's conversation history. The selected provider processes those requests. With Anthropic, Gemini or DeepSeek, the extension sends requests to that provider's API using your key. With Ollama, the extension connects to a local address. Use a model installed locally for local processing.</p>
+            <p>The Sent tab records recent model request bodies. The Ledger shows events such as detection, token replacement and cross-origin refusals.</p>
+          </section>
+
+          <section id="storage" class="policy-section" data-reveal>
+            <h2>What stays in the browser</h2>
+            <p>The token vault, Ledger and recent request records use extension session storage, which Chrome clears when the browser session ends. Provider settings, API keys and your allowed sites are saved in extension-local storage. Remove keys and allowed sites in Settings. Removing the extension clears its local storage.</p>
+            <p>When an action uses a token, Understudy checks the receiving origin. The value may be entered on its original origin or a site you explicitly allow. Password approval is scoped to the password and site for the browser session.</p>
+          </section>
+
+          <section id="coverage" class="policy-section" data-reveal>
+            <h2>Site access and coverage</h2>
+            <p>The extension requests broad site access so its content script can scan standard web pages, and so the agent can observe and act on the tab it is working with. Detection covers supported page text and form fields. Images, PDFs, names and street addresses are outside the current coverage. Once a value is entered, the receiving page can access it like any other form input.</p>
+            <p>The landing page has no analytics and loads artwork and fonts from its own files.</p>
+          </section>
+
+          <section id="contact" class="policy-section" data-reveal>
+            <h2>Contact</h2>
+            <p>Use the project's <a href="https://github.com/Arjun-Walia/Understudy/issues">GitHub issue tracker</a> for general privacy questions.</p>
+          </section>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

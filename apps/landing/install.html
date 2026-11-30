@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#d9d9d9">
+    <title>Install Understudy</title>
+    <meta name="description" content="Download and install the prebuilt Understudy extension for desktop Chrome and Edge.">
+    <link rel="icon" type="image/svg+xml" href="brand/mark.svg">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="privacy.css">
+  </head>
+  <body class="privacy">
+    <a class="skip" href="#setup">Skip to content</a>
+    <header class="site-header">
+      <a href="index.html" class="brand" aria-label="Understudy home">
+        <img class="brand-light" src="brand/wordmark-black.svg" alt="Understudy" width="165" height="26">
+      </a>
+      <nav class="navigation" aria-label="Main"><a href="index.html#demo">Try the demo</a><a href="privacy.html">Privacy</a></nav>
+    </header>
+    <main id="setup">
+      <div class="policy-intro">
+        <div class="policy-heading"><h1>Install Understudy</h1></div>
+        <p>Download the prebuilt preview for desktop Chrome or Edge. You can load it directly from an extracted folder.</p>
+        <a class="pill setup-download" href="downloads/understudy-chromium.zip" download>
+          Download extension ZIP <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 1h2v8l4-4 1.4 1.4L8 13 1.6 6.4 3 5l4 4zM1 14h14v2H1z"/></svg>
+        </a>
+      </div>
+      <div class="policy-layout">
+        <nav class="policy-nav" aria-label="On this page">
+          <a href="#load">Load the extension</a>
+          <a href="#model">Connect a model</a>
+          <a href="#update">Update an existing install</a>
+        </nav>
+        <div class="policy-sections">
+          <section id="load" class="policy-section">
+            <h2>Load the extension</h2>
+            <ol class="setup-steps">
+              <li>Extract the ZIP to a folder you can keep.</li>
+              <li>Open <code>chrome://extensions</code> in Chrome or <code>edge://extensions</code> in Edge.</li>
+              <li>Turn on <strong>Developer mode</strong>, then choose <strong>Load unpacked</strong>.</li>
+              <li>Select the extracted folder containing <code>manifest.json</code>. Pin Understudy from the Extensions menu and click its icon to open the side panel.</li>
+            </ol>
+            <p>If your browser is managed by your organization, its administrator may control access to Developer mode.</p>
+          </section>
+          <section id="model" class="policy-section">
+            <h2>Connect a model</h2>
+            <p>In the side panel, open <strong>Settings</strong>, select DeepSeek, Anthropic, or Gemini, and enter your provider key. Then open a web page and enter a task in the <strong>Agent</strong> tab.</p>
+            <p>Model configuration is stored by your local browser. The <strong>Sent</strong> tab shows the request bodies that Understudy recorded. <a href="privacy.html">Read the privacy information.</a></p>
+          </section>
+          <section id="update" class="policy-section">
+            <h2>Update an existing install</h2>
+            <p>Extract the new ZIP over the existing extension files, keeping the folder path the same, and click <strong>Reload</strong> on Understudy’s extension card.</p>
+          </section>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>
