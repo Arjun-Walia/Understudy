@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '../zod';
 import { REDACTION_THRESHOLD } from '../detect/text';
 import { KINDS, type Kind, type Span } from '../types';
 import { SEPARATOR_CLASS, stripSeparators, toAsciiDigits } from '../validators/normalize';
