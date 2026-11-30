@@ -35,7 +35,7 @@ describe('C1: tokens belong to the origin that showed the value', () => {
   });
 
   it('scrubbing mints a token for the page it cleans, never reusing a foreign one', () => {
-    vault.tokenFor('PASSWORD', 'correct-horse-9', EVIL);
+    vault.recordRelease(vault.tokenFor('PASSWORD', 'correct-horse-9', EVIL), BANK);
     const out = scrubKnownValues('typed correct-horse-9', vault, BANK);
     const token = /\[\[PASSWORD_\d+\]\]/.exec(out)![0];
     expect(vault.resolve(token)).toMatchObject({ origin: BANK });
@@ -169,8 +169,8 @@ describe('M1: one site cannot poison the text of another', () => {
     expect(scrubKnownValues('you typed password', vault, BANK)).toBe('you typed [[PASSWORD_1]]');
   });
 
-  it('still scrubs a distinctive secret everywhere', () => {
+  it('lets no other site show a distinctive secret', () => {
     vault.tokenFor('PASSWORD', 'Tr0ub4dor&3', BANK);
-    expect(scrubKnownValues('x Tr0ub4dor&3', vault, EVIL)).not.toContain('Tr0ub4dor');
+    expect(() => scrubKnownValues('x Tr0ub4dor&3', vault, EVIL)).toThrow(/survived/);
   });
 });

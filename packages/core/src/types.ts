@@ -13,6 +13,7 @@ export const KINDS = [
   'API_KEY',
   'FACE',
   'PERSON',
+  'BIRTH_DATE',
   'ADDRESS',
 ] as const;
 

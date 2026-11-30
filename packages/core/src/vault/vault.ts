@@ -1,4 +1,12 @@
 import { REDACTION_THRESHOLD } from '../detect/text';
+import {
+  DOCUMENT_FIELDS,
+  DOCUMENT_TYPES,
+  kindOf,
+  type DocumentField,
+  type DocumentInput,
+  type DocumentRecord,
+} from '../documents/documents';
 import { KINDS, type Kind, type Span } from '../types';
 import { z } from '../zod';
 import { canonical, TOKEN_SHAPE } from './kinds';
@@ -8,6 +16,8 @@ export interface VaultEntry {
   kind: Kind;
   /** Origin of the page the value was captured on. The only place it may return to by default. */
   origin: string;
+  /** The document it was read from, if any. Such a value is no page's, whatever a page shows. */
+  document?: string | undefined;
 }
 
 export type RehydrateResult =
@@ -27,19 +37,29 @@ export interface VaultOptions {
 
 const DEFAULT_MAX_PER_ORIGIN = 5_000;
 
+export const MAX_DOCUMENTS = 5;
+
 /** Origin of sandboxed and data: documents. Every such document shares it, so it proves nothing. */
 const OPAQUE_ORIGIN = 'null';
 
+const token = z.string().regex(new RegExp(`^${TOKEN_SHAPE}$`));
+
 const snapshotSchema = z.object({
   entries: z.array(
-    z.object({
-      token: z.string().regex(new RegExp(`^${TOKEN_SHAPE}$`)),
-      kind: z.enum(KINDS),
-      value: z.string(),
-      origin: z.string(),
-    }),
+    z.object({ token, kind: z.enum(KINDS), value: z.string(), origin: z.string(), document: z.string().optional() }),
   ),
   consents: z.array(z.string()),
+  releases: z.array(z.string()),
+  documents: z.array(
+    z.object({
+      id: z.string(),
+      type: z.enum(DOCUMENT_TYPES),
+      origin: z.string(),
+      fields: z.partialRecord(z.enum(DOCUMENT_FIELDS), token),
+    }),
+  ),
+  /** Highest number used per kind, and for documents. Numbers of removed values are never given out again. */
+  used: z.object({ tokens: z.partialRecord(z.enum(KINDS), z.number()), documents: z.number() }),
 });
 
 export type VaultSnapshot = z.infer<typeof snapshotSchema>;
@@ -54,6 +74,10 @@ export class TokenVault {
   readonly #kindCounts = new Map<Kind, number>();
   readonly #originCounts = new Map<string, number>();
   readonly #consents = new Set<string>();
+  /** Where a value was typed. From then on that site may show it. */
+  readonly #releases = new Set<string>();
+  readonly #documents = new Map<string, DocumentRecord>();
+  #documentCount = 0;
   readonly #maxPerOrigin: number;
 
   constructor({ maxPerOrigin = DEFAULT_MAX_PER_ORIGIN }: VaultOptions = {}) {
@@ -64,8 +88,13 @@ export class TokenVault {
     const parsed = snapshotSchema.safeParse(raw);
     if (!parsed.success) throw new Error('Invalid vault snapshot');
     const vault = new TokenVault(options);
-    for (const { token, ...entry } of parsed.data.entries) vault.#add(token, entry);
-    for (const consent of parsed.data.consents) vault.#consents.add(consent);
+    const { entries, consents, releases, documents, used } = parsed.data;
+    for (const { token, ...entry } of entries) vault.#add(token, entry);
+    for (const consent of consents) vault.#consents.add(consent);
+    for (const release of releases) vault.#releases.add(release);
+    for (const document of documents) vault.#documents.set(document.id, document);
+    for (const kind of KINDS) vault.#kindCounts.set(kind, Math.max(vault.#kindCounts.get(kind) ?? 0, used.tokens[kind] ?? 0));
+    vault.#documentCount = used.documents;
     return vault;
   }
 
@@ -73,6 +102,9 @@ export class TokenVault {
     return {
       entries: this.entries().map(([token, entry]) => ({ token, ...entry })),
       consents: [...this.#consents],
+      releases: [...this.#releases],
+      documents: this.documents(),
+      used: { tokens: Object.fromEntries(this.#kindCounts), documents: this.#documentCount },
     };
   }
 
@@ -87,9 +119,58 @@ export class TokenVault {
     if ((this.#originCounts.get(origin) ?? 0) >= this.#maxPerOrigin) {
       throw new Error('This site shows too many private values');
     }
-    const token = `[[${kind}_${(this.#kindCounts.get(kind) ?? 0) + 1}]]`;
-    this.#add(token, { value, kind, origin });
-    return token;
+    return this.#mint({ value, kind, origin });
+  }
+
+  /** Stores a card the user confirmed, for use on `origin`. Each field gets a token of its own. */
+  addDocument({ type, fields }: DocumentInput, origin: string): DocumentRecord {
+    if (this.#documents.size >= MAX_DOCUMENTS) throw new Error('At most five documents can be added');
+    this.#documentCount += 1;
+    const id = `D${this.#documentCount}`;
+    const tokens = DOCUMENT_FIELDS.flatMap((field): [DocumentField, string][] => {
+      const value = fields[field];
+      return value === undefined ? [] : [[field, this.#mint({ value, kind: kindOf(type, field), origin, document: id })]];
+    });
+    const record: DocumentRecord = { id, type, origin, fields: Object.fromEntries(tokens) };
+    this.#documents.set(id, record);
+    return copyOf(record);
+  }
+
+  /** Forgets a document. A site its values were typed on still knows them, so there they stay hidden. */
+  removeDocument(id: string): void {
+    const own = this.entries().filter(([, entry]) => entry.document === id);
+    // First, because it may fail. Then nothing has been removed yet.
+    for (const [token, entry] of own) {
+      for (const origin of this.#releasedTo(token)) this.tokenFor(entry.kind, entry.value, origin);
+    }
+    for (const [token, entry] of own) {
+      this.#entries.delete(token);
+      this.#tokens.delete(identity(entry));
+      for (const origin of this.#releasedTo(token)) this.#releases.delete(siteKey(token, origin));
+    }
+    this.#documents.delete(id);
+  }
+
+  /** Documents for use on `origin`, or all of them. Tokens only. */
+  documents(origin?: string): DocumentRecord[] {
+    return [...this.#documents.values()].filter((d) => origin === undefined || d.origin === origin).map(copyOf);
+  }
+
+  documentOf(token: string): string | undefined {
+    return this.#entries.get(token)?.document;
+  }
+
+  /** Notes that the value behind `token` was typed on `origin`. */
+  recordRelease(token: string, origin: string): void {
+    const entry = this.#entries.get(token);
+    if (entry && !this.isHeldBy(token, origin)) this.#releases.add(siteKey(token, origin));
+  }
+
+  /** True when the site showed this value itself, or it was typed there. Only then can it be echoing it. */
+  isHeldBy(token: string, origin: string): boolean {
+    const entry = this.#entries.get(token);
+    if (!entry) return false;
+    return (entry.document === undefined && entry.origin === origin) || this.#releases.has(siteKey(token, origin));
   }
 
   resolve(token: string): VaultEntry | undefined {
@@ -100,11 +181,11 @@ export class TokenVault {
   /** Records the user's click allowing `token` on `origin`, by default the one it was captured on. */
   grantConsent(token: string, origin?: string): void {
     const entry = this.#entries.get(token);
-    if (entry) this.#consents.add(consentKey(token, origin ?? entry.origin));
+    if (entry) this.#consents.add(siteKey(token, origin ?? entry.origin));
   }
 
   hasConsent(token: string, origin: string): boolean {
-    return this.#consents.has(consentKey(token, origin));
+    return this.#consents.has(siteKey(token, origin));
   }
 
   entries(): [string, VaultEntry][] {
@@ -126,6 +207,19 @@ export class TokenVault {
     this.#kindCounts.clear();
     this.#originCounts.clear();
     this.#consents.clear();
+    this.#releases.clear();
+    this.#documents.clear();
+    this.#documentCount = 0;
+  }
+
+  #releasedTo(token: string): string[] {
+    return [...this.#releases].filter((key) => key.startsWith(`${token} `)).map((key) => key.slice(token.length + 1));
+  }
+
+  #mint(entry: VaultEntry): string {
+    const token = `[[${entry.kind}_${(this.#kindCounts.get(entry.kind) ?? 0) + 1}]]`;
+    this.#add(token, entry);
+    return token;
   }
 
   #add(token: string, entry: VaultEntry): void {
@@ -176,11 +270,16 @@ export function rehydrate(text: string, vault: TokenVault, ctx: RehydrateContext
   };
 }
 
-function identity({ kind, value, origin }: VaultEntry): string {
-  return JSON.stringify([origin, kind, canonical(kind, value)]);
+/** A document is part of the identity: no page and no other document can obtain its token. */
+function identity({ kind, value, origin, document }: VaultEntry): string {
+  return JSON.stringify([origin, kind, canonical(kind, value), document ?? null]);
 }
 
-function consentKey(token: string, origin: string): string {
+function copyOf(record: DocumentRecord): DocumentRecord {
+  return { ...record, fields: { ...record.fields } };
+}
+
+function siteKey(token: string, origin: string): string {
   return `${token} ${origin}`;
 }
 
