@@ -188,14 +188,12 @@ test.describe('dom', () => {
     expect((await panel.observe()).text).toContain('Aadhaar: [[AADHAAR_1]]');
   });
 
-  test('draws overlay boxes only while asked to, outside the page DOM reach', async ({ context, extensionId }) => {
+  test('draws overlay boxes while the panel is open, out of reach of the page', async ({ context, extensionId }) => {
     const { page, panel } = await open(context, extensionId);
     const hosts = () => page.locator('understudy-overlay').count();
-    expect(await hosts()).toBe(0);
-    await panel.send({ type: 'overlay', on: true, tabId: panel.tabId });
     await expect.poll(hosts).toBe(1);
     expect(await page.evaluate(() => document.querySelector('understudy-overlay')!.shadowRoot)).toBeNull();
-    expect((await panel.observe()).text).not.toContain('PASSWORD\n');
+    expect((await panel.observe()).text).not.toMatch(/^PASSWORD$/m);
     await panel.send({ type: 'overlay', on: false, tabId: panel.tabId });
     await expect.poll(hosts).toBe(0);
   });

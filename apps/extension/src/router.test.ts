@@ -29,6 +29,7 @@ beforeEach(() => {
     sendToTab: vi.fn(async (tabId, msg) => tabReply(msg, tabId)),
     activeTab: async () => ({ id: 1, url: `${BANK}/kyc` }),
     tab: async (id) => ({ id, url: `${BANK}/kyc` }),
+    settled: vi.fn(async () => undefined),
     broadcast: (msg) => void broadcasts.push(msg),
     send: vi.fn(async () => ({ status: 200, body: '{"ok":1}' })),
     endpoint: async (provider) => ({ url: `https://${provider}.test/v1`, headers: { 'x-api-key': 'k' } }),
@@ -238,6 +239,23 @@ describe('act and rehydrate', () => {
     expect((await actOn(r, BANK, '[[PASSWORD_1]]')).reply).toMatchObject({ result: { reason: 'needs_consent' } });
     await r.handle({ type: 'consent', token: '[[PASSWORD_1]]', origin: BANK }, panel);
     expect((await actOn(r, BANK, '[[PASSWORD_1]]')).answer).toMatchObject({ ok: true, text: 'hunter2!' });
+  });
+
+  it('answers only once the page has settled, so the next observation cannot read the old page', async () => {
+    let isSettled = false;
+    vi.mocked(deps.settled).mockImplementation(async () => {
+      await new Promise((done) => setTimeout(done, 20));
+      isSettled = true;
+    });
+    const action = { type: 'navigate', url: `${EVIL}/` } as const;
+    await router().handle({ type: 'act', tabId: 1, action }, panel);
+    expect(isSettled).toBe(true);
+    expect(deps.settled).toHaveBeenCalledWith({ id: 1, url: `${BANK}/kyc` }, action);
+  });
+
+  it('reports the result even if the page never settles', async () => {
+    vi.mocked(deps.settled).mockRejectedValue(new Error('tab closed'));
+    expect(await router().handle(typeToken('hi'), panel)).toEqual({ type: 'act_result', result: { ok: true } });
   });
 
   it('turns a malformed reply into an error result', async () => {

@@ -1,4 +1,4 @@
-import { z, type Msg } from '@understudy/core';
+import { z, type Action, type Msg } from '@understudy/core';
 import { defineBackground } from 'wxt/utils/define-background';
 import { endpointFor, PROVIDER_STORAGE_KEY, providerConfigSchema } from '../src/providers';
 import { createRouter, type Endpoint, type Tab } from '../src/router';
@@ -10,6 +10,11 @@ const CONTENT_SCRIPT = 'content-scripts/content.js';
 /** How long to wait for a page that is still loading to start its content script. */
 const CONNECT_ATTEMPTS = 40;
 const CONNECT_DELAY_MS = 75;
+
+/** How long an action may take to start loading a page, and how long that page may take. */
+const START_MS = { click: 120, type: 0, scroll: 0, navigate: 3_000 } as const;
+const LOAD_MS = 10_000;
+const POLL_MS = 25;
 
 const settingsSchema = z.object({ allowlist: z.array(z.string()).default([]) }).prefault({});
 
@@ -33,6 +38,7 @@ export default defineBackground(() => {
     sendToTab,
     activeTab: async () => toTab((await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]),
     tab: async (id) => toTab(await chrome.tabs.get(id)),
+    settled,
     // Rejects when no panel is open, which is normal.
     broadcast: (msg) => void chrome.runtime.sendMessage(msg).catch(() => undefined),
     endpoint: async (provider) =>
@@ -75,6 +81,22 @@ async function sendToTab(tabId: number, msg: Msg): Promise<unknown> {
       if (status === 'complete') await chrome.scripting.executeScript({ target: { tabId }, files: [CONTENT_SCRIPT] });
       await new Promise((done) => setTimeout(done, CONNECT_DELAY_MS));
     }
+  }
+}
+
+async function settled(tab: Tab, { type }: Action): Promise<void> {
+  const hasStarted = async (): Promise<boolean> => {
+    const { status, url } = await chrome.tabs.get(tab.id);
+    return status === 'loading' || (type === 'navigate' && url !== tab.url);
+  };
+  await until(hasStarted, START_MS[type]);
+  await until(async () => (await chrome.tabs.get(tab.id)).status === 'complete', LOAD_MS);
+}
+
+async function until(condition: () => Promise<boolean>, timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await condition()) && Date.now() < deadline) {
+    await new Promise((done) => setTimeout(done, POLL_MS));
   }
 }
 

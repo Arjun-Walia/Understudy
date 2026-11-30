@@ -11,6 +11,7 @@ import {
   scrubKnownValues,
   TokenVault,
   z,
+  type Action,
   type ActResult,
   type LedgerEvent,
   type Msg,
@@ -49,6 +50,8 @@ export interface RouterDeps {
   sendToTab(tabId: number, msg: Msg): Promise<unknown>;
   activeTab(): Promise<Tab | undefined>;
   tab(id: number): Promise<Tab | undefined>;
+  /** Resolves once whatever `action` set off in `tab` has finished loading. */
+  settled(tab: Tab, action: Action): Promise<void>;
   broadcast(msg: Msg): void;
   endpoint(provider: Provider): Promise<Endpoint>;
   send(endpoint: Endpoint, body: string): Promise<{ status: number; body: string }>;
@@ -250,7 +253,10 @@ export function createRouter(deps: RouterDeps): Router {
     if (!tab) return { type: 'act_result', result: { ok: false, reason: 'not_found' } };
     if (msg.action.type === 'type') typing.set(tab.id, msg.action.text);
     try {
-      return parseMsgResult(await deps.sendToTab(tab.id, { type: 'act', action: msg.action }), 'act_result');
+      const reply = parseMsgResult(await deps.sendToTab(tab.id, { type: 'act', action: msg.action }), 'act_result');
+      // A tab that closed or never finished loading will fail its next observation, which is the right place.
+      if (reply.result.ok) await deps.settled(tab, msg.action).catch(() => undefined);
+      return reply;
     } catch {
       const result: ActResult = { ok: false, reason: 'error' };
       return { type: 'act_result', result };

@@ -1,0 +1,77 @@
+@import 'tailwindcss';
+
+/* Brand tokens. Lime is defined here only. */
+@theme {
+  --color-*: initial;
+  --color-black: #000000;
+  --color-white: #ffffff;
+  --color-gray: #d9d9d9;
+  --color-lime: #e5ff66;
+  --color-alarm: #b3001b;
+  --font-sans: 'Host Grotesk', system-ui, sans-serif;
+  --font-display: Archivo, 'Arial Narrow', Impact, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-lime);
+    outline-offset: 2px;
+  }
+
+  h1 {
+    font-weight: 800;
+    font-stretch: 75%;
+  }
+}
+
+@utility field {
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--color-white) 35%, transparent);
+  background: var(--color-black);
+  padding: 10px 12px;
+  color: var(--color-white);
+
+  &::placeholder {
+    color: color-mix(in srgb, var(--color-gray) 65%, transparent);
+  }
+}
+
+@utility button-primary {
+  border-radius: 8px;
+  border: 2px solid var(--color-lime);
+  background: var(--color-lime);
+  padding: 8px 18px;
+  font-weight: 600;
+  color: var(--color-black);
+
+  &:disabled {
+    opacity: 0.45;
+  }
+
+  &:focus-visible {
+    outline-color: var(--color-white);
+  }
+}
+
+@utility button-quiet {
+  border-radius: 8px;
+  border: 2px solid currentColor;
+  padding: 8px 18px;
+  font-weight: 600;
+  color: var(--color-white);
+
+  &:disabled {
+    opacity: 0.45;
+  }
+}
+
+@utility chip {
+  border-radius: 4px;
+  background: var(--color-black);
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  color: var(--color-lime);
+}
