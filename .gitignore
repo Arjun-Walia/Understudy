@@ -1,0 +1,15 @@
+node_modules/
+.output/
+.wxt/
+dist/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.superpowers/
+fixtures/.built/
+apps/landing/incoming/
+apps/landing/.shots/
