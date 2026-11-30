@@ -1,4 +1,14 @@
-import { KINDS, PROVIDERS, SOURCES, z, type Kind, type LedgerEvent, type Payload, type Span } from '@understudy/core';
+import {
+  KINDS,
+  PROVIDERS,
+  SOURCES,
+  z,
+  type DocumentRecord,
+  type Kind,
+  type LedgerEvent,
+  type Payload,
+  type Span,
+} from '@understudy/core';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
@@ -28,13 +38,22 @@ interface History {
   payloads: readonly Payload[];
 }
 
-export interface UnderstudyState extends History {
+/** What the worker knows of the cards: tokens, and how much the answers about them have revealed. */
+interface Cards {
+  documents: readonly DocumentRecord[];
+  revealed: Partial<Record<Kind, number>>;
+}
+
+export interface UnderstudyState extends History, Cards {
   liveDetections: readonly Span[];
   /** The page the live detections belong to. */
   livePage: string | undefined;
   settings: Settings;
+  /** The agent acts on the page. Filling at the same time would only confuse both. */
+  isAgentRunning: boolean;
+  setAgentRunning(isAgentRunning: boolean): void;
   append(event: LedgerEvent): void;
-  restore(history: History): void;
+  restore(history: History & Cards): void;
   loadSettings(): Promise<void>;
   updateSettings(change: Partial<Settings>): Promise<void>;
 }
@@ -43,16 +62,20 @@ export function createUnderstudyStore(): StoreApi<UnderstudyState> {
   return createStore<UnderstudyState>()((set, get) => ({
     events: [],
     payloads: [],
+    documents: [],
+    revealed: {},
     liveDetections: [],
     livePage: undefined,
     settings: DEFAULT_SETTINGS,
+    isAgentRunning: false,
+    setAgentRunning: (isAgentRunning) => set({ isAgentRunning }),
 
     append: (event) => set((state) => withEvent(state, event)),
 
-    restore: ({ events, payloads }) =>
+    restore: ({ events, payloads, documents, revealed }) =>
       set((state) => {
         const replayed = events.reduce<Feed>(withEvent, { events: [], liveDetections: [], livePage: undefined });
-        return { ...state.events.reduce<Feed>(withEvent, replayed), payloads };
+        return { ...state.events.reduce<Feed>(withEvent, replayed), payloads, documents, revealed };
       }),
 
     async loadSettings() {

@@ -1,5 +1,9 @@
-import { z } from './zod';
+import { LEAK_LIMIT } from './checks/budget';
+import { checkResultSchema, questionSchema } from './checks/questions';
+import { DOCUMENT_FIELDS, DOCUMENT_TYPES } from './documents/documents';
+import { MAX_BOXES, pairSchema, PARTS } from './fill/plan';
 import { KINDS, SOURCES } from './types';
+import { z } from './zod';
 
 /** Upper bound for any single text field, so a hostile page cannot flood the worker. */
 const MAX_TEXT = 2_000_000;
@@ -28,6 +32,42 @@ const spanSchema = z.object({
   domId: id.optional(),
 });
 
+const documentInputSchema = z.strictObject({
+  type: z.enum(DOCUMENT_TYPES),
+  fields: z.strictObject(
+    Object.fromEntries(DOCUMENT_FIELDS.map((field) => [field, z.string().max(200).optional()])) as Record<
+      (typeof DOCUMENT_FIELDS)[number],
+      z.ZodOptional<z.ZodString>
+    >,
+  ),
+});
+
+/** What anyone but the worker may know of a document: that it exists, and tokens. */
+const documentSchema = z.object({
+  id,
+  type: z.enum(DOCUMENT_TYPES),
+  fields: z.partialRecord(z.enum(DOCUMENT_FIELDS), token),
+});
+
+export const BOX_TYPES = ['text', 'date', 'list', 'radio'] as const;
+
+/** A box of a form as a model may know it: what it asks, never what is in it or what there is to choose. */
+const formBoxSchema = z.object({ id, type: z.enum(BOX_TYPES), label: z.string().max(4_000) });
+
+/** Why a box was not filled. Says nothing about the value. */
+export const FILL_RESULTS = [
+  'filled',
+  'needs_click',
+  'not_found',
+  'not_seen',
+  'not_empty',
+  'no_match',
+  'free_text',
+  'foreign_form',
+  'refused',
+  'error',
+] as const;
+
 function isWebUrl(value: string): boolean {
   try {
     return ['http:', 'https:'].includes(new URL(value).protocol);
@@ -47,7 +87,7 @@ export const actResultSchema = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(true) }),
   z.object({
     ok: z.literal(false),
-    reason: z.enum(['origin_mismatch', 'needs_consent', 'not_found', 'error']),
+    reason: z.enum(['origin_mismatch', 'needs_consent', 'wrong_field', 'not_found', 'error']),
     /** The refused token, so the side panel can ask for consent. Never a value. */
     token: token.optional(),
   }),
@@ -60,12 +100,27 @@ export const observationSchema = z.object({
   /** Time spent reading the page, for the latency budget. */
   scanMs: z.number().nonnegative().optional(),
   verified: z.boolean(),
+  /** Set by the worker. Documents of this site, whatever a page says. */
+  documents: z.array(documentSchema).max(20).optional(),
 });
 
 export const ledgerEventSchema = z.object({
   id,
   ts: z.number(),
-  kind: z.enum(['detected', 'tokenized', 'rehydrated', 'refused', 'egress', 'leak_blocked', 'near_miss', 'dropped']),
+  kind: z.enum([
+    'detected',
+    'tokenized',
+    'rehydrated',
+    'refused',
+    'egress',
+    'leak_blocked',
+    'near_miss',
+    'dropped',
+    'document_added',
+    'document_removed',
+    'checked',
+    'check_refused',
+  ]),
   detail: z.record(z.string(), z.unknown()),
 });
 
@@ -91,17 +146,69 @@ const msgSchema = z.discriminatedUnion('type', [
     tabId,
   }),
   z.object({ type: z.literal('tokenize_result'), texts: z.array(text), verified: z.boolean() }),
-  z.object({ type: z.literal('rehydrate'), text }),
+  z.object({
+    type: z.literal('rehydrate'),
+    text,
+    part: z.enum(PARTS).optional(),
+    /** Whether the box asks for what is about to be typed. Absent counts as no. */
+    fits: z.boolean().optional(),
+  }),
   z.discriminatedUnion('ok', [
     z.object({ type: z.literal('rehydrate_result'), ok: z.literal(true), text }),
     z.object({
       type: z.literal('rehydrate_result'),
       ok: z.literal(false),
-      reason: z.enum(['origin_mismatch', 'needs_consent']),
+      reason: z.enum(['origin_mismatch', 'needs_consent', 'wrong_field']),
       token,
     }),
   ]),
   z.object({ type: z.literal('consent'), token, origin: z.string().max(2_000) }),
+
+  // Documents: the panel brings a card the user confirmed, and questions about it.
+  z.object({
+    type: z.literal('document_add'),
+    tabId: z.number().int().nonnegative(),
+    /** The site the user was shown. The worker reads the real one and refuses when they differ. */
+    origin: z.string().max(2_000),
+    document: documentInputSchema,
+  }),
+  z.discriminatedUnion('ok', [
+    z.object({ type: z.literal('document_result'), ok: z.literal(true), id }),
+    z.object({
+      type: z.literal('document_result'),
+      ok: z.literal(false),
+      /** Fields to correct. Empty when the document could not be stored. */
+      problems: z.array(z.enum(DOCUMENT_FIELDS)),
+    }),
+  ]),
+  z.object({ type: z.literal('document_remove'), id }),
+  z.object({ type: z.literal('check'), tabId: z.number().int().nonnegative(), question: questionSchema }),
+  z.object({ type: z.literal('check_result'), result: checkResultSchema }),
+
+  // Filling a form: the panel asks for its questions, then has one box filled after the other.
+  z.object({ type: z.literal('form_read'), tabId: z.number().int().nonnegative() }),
+  z.discriminatedUnion('ok', [
+    z.object({
+      type: z.literal('form_result'),
+      ok: z.literal(true),
+      boxes: z.array(formBoxSchema).max(MAX_BOXES),
+      /** Set by the worker, whatever a page says. */
+      documents: z.array(documentSchema).max(20),
+    }),
+    z.object({
+      type: z.literal('form_result'),
+      ok: z.literal(false),
+      reason: z.enum(['unreadable', 'foreign_form']),
+    }),
+  ]),
+  z.object({
+    type: z.literal('fill_box'),
+    tabId: z.number().int().nonnegative(),
+    pair: pairSchema,
+    /** The user pointed at this box for this value. */
+    confirmed: z.boolean(),
+  }),
+  z.object({ type: z.literal('fill_box_result'), result: z.enum(FILL_RESULTS) }),
 
   // Model traffic: only the worker may reach the network.
   z.object({ type: z.literal('llm_fetch'), provider: z.enum(PROVIDERS), body: z.string().max(MAX_BODY) }),
@@ -122,16 +229,11 @@ const msgSchema = z.discriminatedUnion('type', [
     type: z.literal('state_result'),
     events: z.array(ledgerEventSchema),
     payloads: z.array(payloadSchema),
+    documents: z.array(documentSchema.extend({ origin: z.string() })),
+    /** Per kind, how many people the answers so far can tell apart. */
+    revealed: z.partialRecord(z.enum(KINDS), z.number().int().min(1).max(LEAK_LIMIT)),
   }),
   z.object({ type: z.literal('overlay'), on: z.boolean(), tabId }),
-
-  // Offscreen OCR host (Task 9).
-  z.object({ type: z.literal('ocr_request'), requestId: id, image: z.string().max(MAX_BODY) }),
-  z.object({
-    type: z.literal('ocr_result'),
-    requestId: id,
-    words: z.array(z.object({ text, box: boxSchema, conf: z.number().min(0).max(1) })),
-  }),
 ]);
 
 export type Msg = z.infer<typeof msgSchema>;
@@ -141,6 +243,9 @@ export type ActResult = z.infer<typeof actResultSchema>;
 export type Observation = z.infer<typeof observationSchema>;
 export type LedgerEvent = z.infer<typeof ledgerEventSchema>;
 export type Payload = z.infer<typeof payloadSchema>;
+export type FormBox = z.infer<typeof formBoxSchema>;
+export type SiteDocument = z.infer<typeof documentSchema>;
+export type FillResult = (typeof FILL_RESULTS)[number];
 export type Provider = (typeof PROVIDERS)[number];
 
 /** Validates anything received from another context. Unknown fields are stripped, bad messages become null. */

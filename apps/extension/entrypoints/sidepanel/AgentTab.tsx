@@ -2,6 +2,7 @@ import type { LedgerEvent } from '@understudy/core';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { describeEvent } from './describe';
 import { ArrowSlot, Glyph, Tokens } from './glyphs';
+import { Meter } from './Meter';
 import { burstFrom } from './motion';
 import { useAgent, type ConsentRequest } from './useAgent';
 
@@ -76,6 +77,7 @@ export function AgentTab() {
         )}
       </div>
       {agent.consent && <Consent request={agent.consent} />}
+      <Meter />
       {!agent.status && (
         <ul className="principles">
           <li><Glyph name="token" /> The model sees tokens in place of detected values.</li>
@@ -119,12 +121,12 @@ function Consent({ request }: { request: ConsentRequest }) {
 
 function Step({ step, ordinal }: { step: LedgerEvent; ordinal: number }) {
   const { done, text, calls } = step.detail as { done?: string; text?: string; calls?: { name: string; input: unknown }[] };
-  const alarm = step.kind === 'refused' || step.kind === 'leak_blocked';
+  const alarm = step.kind === 'refused' || step.kind === 'leak_blocked' || step.kind === 'check_refused';
   return (
     <li className="step" data-kind={step.kind}>
       <span aria-hidden="true" className="display ordinal">{ordinal}</span>
       <div className="step-body">
-        {alarm && <p className="display section-title">{step.kind === 'refused' ? 'Refused' : 'Blocked'}</p>}
+        {alarm && <p className="display section-title">{step.kind === 'leak_blocked' ? 'Blocked' : 'Refused'}</p>}
         {step.kind !== 'egress' && <p><Tokens text={describeEvent(step)} /></p>}
         {alarm && typeof step.detail.token === 'string' && <p><Tokens text={step.detail.token} /></p>}
         {step.kind === 'egress' && text && text !== done && <p><Tokens text={text} /></p>}

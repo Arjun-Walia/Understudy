@@ -3,8 +3,8 @@ import { digitsOf } from '../validators/normalize';
 
 export const TOKEN_SHAPE = String.raw`\[\[[A-Z_]+_[0-9]+\]\]`;
 
-export const NUMERIC_KINDS: ReadonlySet<Kind> = new Set(['AADHAAR', 'AADHAAR_VID', 'CARD', 'PHONE']);
-export const UPPERCASE_KINDS: ReadonlySet<Kind> = new Set(['PAN', 'IFSC']);
+export const NUMERIC_KINDS: ReadonlySet<Kind> = new Set(['AADHAAR', 'AADHAAR_VID', 'CARD', 'PHONE', 'ACCOUNT']);
+export const UPPERCASE_KINDS: ReadonlySet<Kind> = new Set(['PAN', 'IFSC', 'PERSON', 'ROLL_NUMBER']);
 export const LOWERCASE_KINDS: ReadonlySet<Kind> = new Set(['EMAIL', 'UPI']);
 
 const NATIONAL_PHONE_LENGTH = 10;

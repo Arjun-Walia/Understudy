@@ -1,14 +1,16 @@
-import { parseMsgResult, type Action, type ActResult, type MsgOf } from '@understudy/core';
+import { KINDS, parseMsgResult, type Action, type ActResult, type MsgOf } from '@understudy/core';
+import { asksFor } from './asks';
 import { elementById } from './ids';
 import { isEditable } from './label';
 import { flagField } from './secrets';
-import { isField, type Field } from './walk';
+import { isField } from './walk';
+import { announce, forField, setNativeValue } from './write';
 
 const TOKEN = /\[\[([A-Z_]+)_[0-9]+\]\]/;
 const UNTYPABLE = new Set(['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit']);
 
 /** Asks the worker for the text with real values. Only answered while this tab is executing that action. */
-export type Rehydrate = (text: string) => Promise<MsgOf<'rehydrate_result'>>;
+export type Rehydrate = (text: string, fits: boolean) => Promise<MsgOf<'rehydrate_result'>>;
 
 export async function act(action: Action, rehydrate: Rehydrate = rehydrateInWorker): Promise<ActResult> {
   switch (action.type) {
@@ -42,13 +44,19 @@ async function type(id: string, text: string, rehydrate: Rehydrate): Promise<Act
   const token = TOKEN.exec(text);
   let value = text;
   if (token) {
-    const released = await rehydrate(text);
+    const released = await rehydrate(text, asksForAll(el, text));
     if (!released.ok) return { ok: false, reason: released.reason, token: released.token };
     value = released.text;
     if (value !== text) flagField(el, token[1]!);
   }
   if (!el.isConnected) return { ok: false, reason: 'not_found' };
   return write(el, value) ? { ok: true } : { ok: false, reason: 'not_found' };
+}
+
+/** Whether the box asks for every value that the text would put into it. */
+function asksForAll(el: Element, text: string): boolean {
+  const names = [...text.matchAll(new RegExp(TOKEN, 'g'))].map(([, name]) => name);
+  return KINDS.filter((kind) => names.includes(kind)).every((kind) => asksFor(el, kind));
 }
 
 function isTypable(el: Element): boolean {
@@ -65,34 +73,18 @@ function write(el: Element, value: string): boolean {
     announce(el);
     return true;
   }
-  const chosen = el.tagName === 'SELECT' ? optionValue(el as HTMLSelectElement, value) : value;
+  const chosen = el.tagName === 'SELECT' ? optionValue(el as HTMLSelectElement, value) : forField(el, value);
   if (chosen === undefined) return false;
   setNativeValue(el, chosen);
   announce(el);
   return true;
 }
 
-/** React and Vue shadow `value` on the element itself, so the prototype's setter must be used. */
-function setNativeValue(el: Field, value: string): void {
-  const view = (el.ownerDocument.defaultView ?? window) as Window & typeof globalThis;
-  const { prototype } = {
-    INPUT: view.HTMLInputElement,
-    TEXTAREA: view.HTMLTextAreaElement,
-    SELECT: view.HTMLSelectElement,
-  }[el.tagName as 'INPUT' | 'TEXTAREA' | 'SELECT'];
-  Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(el, value);
-}
-
 function optionValue(el: HTMLSelectElement, wanted: string): string | undefined {
   return [...el.options].find((option) => option.value === wanted || option.text.trim() === wanted.trim())?.value;
 }
 
-function announce(el: Element): void {
-  el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true }));
-  el.dispatchEvent(new Event('change', { bubbles: true }));
-}
-
-async function rehydrateInWorker(text: string): Promise<MsgOf<'rehydrate_result'>> {
-  const reply: unknown = await chrome.runtime.sendMessage({ type: 'rehydrate', text });
+async function rehydrateInWorker(text: string, fits: boolean): Promise<MsgOf<'rehydrate_result'>> {
+  const reply: unknown = await chrome.runtime.sendMessage({ type: 'rehydrate', text, fits });
   return parseMsgResult(reply, 'rehydrate_result');
 }

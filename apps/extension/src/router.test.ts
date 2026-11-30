@@ -179,7 +179,7 @@ describe('act and rehydrate', () => {
   const actOn = async (r: ReturnType<typeof router>, origin: string, text: string, ask = text) => {
     let answer: Msg | undefined;
     tabReply = async (_msg, tabId) => {
-      answer = await r.handle({ type: 'rehydrate', text: ask }, content(origin, tabId));
+      answer = await r.handle({ type: 'rehydrate', text: ask, fits: true }, content(origin, tabId));
       const result =
         answer?.type !== 'rehydrate_result'
           ? { ok: false, reason: 'error' }
@@ -282,7 +282,11 @@ describe('observe', () => {
 
   it('returns a verified observation from the active tab', async () => {
     tabReply = async () => ({ type: 'observe_result', ok: true, observation });
-    expect(await router().handle({ type: 'observe' }, panel)).toEqual({ type: 'observe_result', ok: true, observation });
+    expect(await router().handle({ type: 'observe' }, panel)).toEqual({
+      type: 'observe_result',
+      ok: true,
+      observation: { ...observation, documents: [] },
+    });
     expect(deps.sendToTab).toHaveBeenCalledWith(1, { type: 'observe' });
   });
 

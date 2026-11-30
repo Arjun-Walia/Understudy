@@ -154,13 +154,18 @@ svg { fill: currentColor; }
 .headline-token { position: relative; overflow: clip; cursor: pointer; }
 .hero-arrow { border-radius: 50%; }
 .hero-tile { display: grid; place-items: center; background: var(--lime); cursor: pointer; }
-.hero-tile svg { width: 76%; height: 76%; }
+.hero-tile svg { width: 92%; height: 92%; overflow: visible; }
+.env-front, .env-flap { stroke: var(--lime); stroke-width: 3; stroke-linejoin: round; }
+.env-flap { transform-origin: 50px 38px; }
+/* Closed, the letter lies behind the front. Open, the flap stands up and the letter rises behind it. */
+.hero-tile.is-open .env-flap { transform: scaleY(-1); }
+.hero-tile.is-open .env-paper { transform: translateY(-32px); }
 .hero-mark { overflow: visible; cursor: pointer; }
 .letter { display: inline-block; }
 .ticker { position: absolute; inset: auto 0 0; overflow: hidden; background: var(--black); color: var(--lime); }
 .ticker-track { display: flex; width: max-content; }
 .ticker span { display: flex; align-items: center; gap: 26px; padding: 11px 13px; font: 500 15px/1.4 var(--mono); white-space: nowrap; }
-.ticker svg { width: 14px; height: 14px; flex: none; color: var(--white); }
+.ticker i { width: 34px; height: 12px; flex: none; background: var(--white); }
 .note { position: absolute; color: var(--ink); font-size: max(12px, calc(1.39 * var(--unit))); line-height: 1.25; text-transform: uppercase; }
 .note-one { left: calc(59 * var(--unit)); top: calc(-2.6 * var(--unit)); }
 .note-two { right: calc(86.5 * var(--unit)); top: calc(7 * var(--unit)); text-align: right; }

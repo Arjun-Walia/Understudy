@@ -38,6 +38,24 @@ export function isEditable(el: Element): boolean {
   return value !== null && value.toLowerCase() !== 'false';
 }
 
+/** The name a page gives an element on purpose. Empty when it only stands next to some text. */
+export function explicitLabel(el: Element): string {
+  const own = el.getAttribute('aria-label')?.trim();
+  const referenced = own ? [] : labelledBy(el);
+  const attached = isField(el) ? [...((el as HTMLInputElement).labels ?? [])].flatMap(textPieces) : [];
+  const legend = el.tagName === 'FIELDSET' ? textPieces(el.querySelector(':scope > legend') ?? el) : [];
+  const pieces = [own ? [own] : [], referenced, attached, legend].find((list) => list.some((text) => text.trim() !== ''));
+  return (pieces ?? []).map((text) => text.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ');
+}
+
+/** "otpCode" and "user_password" become separate words. */
+export function toWords(name: string | null): string {
+  return (name ?? '')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[^A-Za-z0-9]+/g, ' ')
+    .toLowerCase();
+}
+
 /** The accessible name, simplified: enough for a person or a model to tell the controls apart. */
 export function labelOf(el: Element): string {
   return labelPieces(el).join(' ');

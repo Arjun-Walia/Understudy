@@ -41,6 +41,7 @@ export function useAgent(): AgentView {
     abort.current = controller;
     setSteps([]);
     setRunning(true);
+    useUnderstudy.getState().setAgentRunning(true);
     setStatus('Working');
     try {
       const tabId = await targetTab();
@@ -55,6 +56,7 @@ export function useAgent(): AgentView {
       setStatus(`Stopped: ${error instanceof Error ? error.message : 'unexpected error'}`);
     } finally {
       setRunning(false);
+      useUnderstudy.getState().setAgentRunning(false);
     }
   };
 

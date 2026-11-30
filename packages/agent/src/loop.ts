@@ -1,9 +1,13 @@
 import {
   actionSchema,
+  questionSchema,
+  tokensOf,
   type Action,
   type ActResult,
+  type CheckResult,
   type LedgerEvent,
   type Observation,
+  type Question,
 } from '@understudy/core';
 import type { ChatMsg, LlmClient, LlmReply, ToolCall, ToolResult } from './llm';
 import { SYSTEM_PROMPT, TOOLS } from './tools';
@@ -12,6 +16,7 @@ export interface AgentDeps {
   llm: LlmClient;
   observe: () => Promise<Observation>;
   act: (a: Action) => Promise<ActResult>;
+  check: (q: Question) => Promise<CheckResult>;
   maxSteps: number;
 }
 
@@ -75,9 +80,17 @@ async function observeVerified(deps: AgentDeps): Promise<Observation> {
 function pageMessage(goal: string, observation: Observation, results: readonly ToolResult[]): ChatMsg {
   const elements = observation.elements.map(({ id, role, label }) => [id, role, label].join(' '));
   const page = ['<page>', observation.text, '', 'Elements:', ...elements, '</page>'].join('\n');
+  // Outside the page tags, because the user added them and the page did not.
+  const text = [...documentLines(observation), page].join('\n');
   return results.length === 0
-    ? { role: 'user', text: `Task: ${goal}\n\n${page}` }
-    : { role: 'tool', results: [...results], text: page };
+    ? { role: 'user', text: `Task: ${goal}\n\n${text}` }
+    : { role: 'tool', results: [...results], text };
+}
+
+function documentLines({ documents = [] }: Observation): string[] {
+  if (documents.length === 0) return [];
+  const lines = documents.map(({ id, type, fields }) => [id, type, ...Object.entries(fields).flat()].join(' '));
+  return ['Documents the user added:', ...lines, ''];
 }
 
 /** The closing text when the turn ends the run, or null when there are tools to execute. */
@@ -103,6 +116,9 @@ async function execute(call: ToolCall, deps: AgentDeps): Promise<Outcome> {
     isError,
   });
   const input = typeof call.input === 'object' && call.input !== null ? call.input : {};
+  const question = questionSchema.safeParse({ ...input, name: call.name });
+  if (question.success) return checkDocuments(question.data, answer, deps);
+
   const parsed = actionSchema.safeParse({ ...input, type: call.name });
   if (!parsed.success) return { result: answer(`Invalid call to ${call.name}`, true) };
 
@@ -111,7 +127,7 @@ async function execute(call: ToolCall, deps: AgentDeps): Promise<Outcome> {
   const outcome: ActResult = attempted.ok ? attempted.value : { ok: false, reason: 'error' };
   if (!outcome.ok) {
     const result = answer(`Failed: ${outcome.reason}`, true);
-    const isRefusal = outcome.reason === 'origin_mismatch' || outcome.reason === 'needs_consent';
+    const isRefusal = ['origin_mismatch', 'needs_consent', 'wrong_field'].includes(outcome.reason);
     if (!isRefusal) return { result };
     return { result, event: { kind: 'refused', detail: { reason: outcome.reason, token: outcome.token } } };
   }
@@ -119,6 +135,26 @@ async function execute(call: ToolCall, deps: AgentDeps): Promise<Outcome> {
   const usesToken = action.type === 'type' && /\[\[[A-Z_]+_[0-9]+\]\]/.test(action.text);
   if (!usesToken) return { result };
   return { result, event: { kind: 'rehydrated', detail: { id: action.id, text: action.text } } };
+}
+
+async function checkDocuments(
+  question: Question,
+  answer: (content: string, isError: boolean) => ToolResult,
+  deps: AgentDeps,
+): Promise<Outcome> {
+  const attempted = await attempt(() => deps.check(question));
+  const outcome: CheckResult = attempted.ok ? attempted.value : { ok: false, reason: 'error' };
+  const asked = {
+    question: question.name,
+    tokens: tokensOf(question),
+    ...(question.name === 'age_at_least' && { years: question.years }),
+  };
+  return outcome.ok
+    ? { result: answer(outcome.answer, false), event: { kind: 'checked', detail: { ...asked, answer: outcome.answer } } }
+    : {
+        result: answer(`Failed: ${outcome.reason}`, true),
+        event: { kind: 'check_refused', detail: { ...asked, reason: outcome.reason } },
+      };
 }
 
 function event(kind: LedgerEvent['kind'], detail: Record<string, unknown>): LedgerEvent {

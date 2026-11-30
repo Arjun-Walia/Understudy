@@ -14,10 +14,12 @@ test.describe('smoke', () => {
     await expect(page.getByRole('heading', { name: 'Understudy' })).toBeVisible();
   });
 
-  test('offscreen page is bundled', async ({ context, extensionId }) => {
+  test('the card reader is inside the package', async ({ context, extensionId }) => {
     const page = await context.newPage();
-    const res = await page.goto(`chrome-extension://${extensionId}/offscreen.html`);
-    expect(res?.ok()).toBe(true);
+    for (const file of ['worker.min.js', 'core.wasm.js']) {
+      const res = await page.goto(`chrome-extension://${extensionId}/ocr/${file}`);
+      expect(res?.ok()).toBe(true);
+    }
   });
 
   test('manifest carries the planned permissions and CSP', async () => {
@@ -25,7 +27,7 @@ test.describe('smoke', () => {
     const manifest = JSON.parse(await readFile(path, 'utf8'));
     expect(manifest.manifest_version).toBe(3);
     expect([...manifest.permissions].sort()).toEqual(
-      ['activeTab', 'offscreen', 'scripting', 'sidePanel', 'storage', 'tabs'],
+      ['activeTab', 'scripting', 'sidePanel', 'storage', 'tabs'],
     );
     expect(manifest.host_permissions).toEqual(['<all_urls>']);
     expect(manifest.content_security_policy.extension_pages).toBe(

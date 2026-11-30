@@ -111,35 +111,30 @@ export function replay(node, className) {
   node.classList.add(className);
 }
 
-const SVG = 'http://www.w3.org/2000/svg';
-
-/** Throws asterisks out of a point. Decoration only. */
+/** Throws redaction bars out of a point. Decoration only. */
 export function burst(x, y, count = 14, tone = 'mixed') {
   if (isReduced()) return;
   const layer = el('div', 'burst');
   layer.setAttribute('aria-hidden', 'true');
   for (let i = 0; i < count; i++) {
-    const star = document.createElementNS(SVG, 'svg');
-    const use = document.createElementNS(SVG, 'use');
-    use.setAttribute('href', '#asterisk');
-    star.append(use);
+    const bar = el('i', '');
     const angle = (i / count) * Math.PI * 2 + Math.random() * 0.5;
     const reach = 90 + Math.random() * 190;
-    const size = 18 + Math.random() * 40;
-    Object.assign(star.style, { left: `${x}px`, top: `${y}px`, width: `${size}px`, height: `${size}px` });
-    star.style.color = tone === 'mixed' ? ['#000', '#fff', '#eaff72'][i % 3] : tone;
+    const width = 26 + Math.random() * 58;
+    Object.assign(bar.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${9 + Math.random() * 8}px` });
+    bar.style.background = tone === 'mixed' ? ['#000', '#fff', '#eaff72'][i % 3] : tone;
     const flight = (share) =>
       `translate(calc(-50% + ${Math.cos(angle) * reach * share}px), calc(-50% + ${Math.sin(angle) * reach * share + share * share * 40}px))`;
-    const turn = 220 + Math.random() * 300;
-    star.animate(
+    const turn = (Math.random() - 0.5) * 70;
+    bar.animate(
       [
-        { transform: `${flight(0)} rotate(0deg) scale(.4)` },
-        { transform: `${flight(0.8)} rotate(${turn * 0.7}deg) scale(1)`, offset: 0.45 },
-        { transform: `${flight(1)} rotate(${turn}deg) scale(0)` },
+        { transform: `${flight(0)} scaleX(.2)` },
+        { transform: `${flight(0.8)} rotate(${turn * 0.7}deg) scaleX(1)`, offset: 0.45 },
+        { transform: `${flight(1)} rotate(${turn}deg) scaleX(0)` },
       ],
-      { duration: 750 + Math.random() * 450, easing: 'cubic-bezier(.22,.9,.4,1)', fill: 'forwards' },
+      { duration: 650 + Math.random() * 400, easing: 'cubic-bezier(.22,.9,.4,1)', fill: 'forwards' },
     );
-    layer.append(star);
+    layer.append(bar);
   }
   document.body.append(layer);
   setTimeout(() => layer.remove(), 1300);

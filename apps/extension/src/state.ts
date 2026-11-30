@@ -1,4 +1,12 @@
-import { ledgerEventSchema, payloadSchema, TokenVault, z, type LedgerEvent, type Payload } from '@understudy/core';
+import {
+  LeakBudget,
+  ledgerEventSchema,
+  payloadSchema,
+  TokenVault,
+  z,
+  type LedgerEvent,
+  type Payload,
+} from '@understudy/core';
 import { EgressRecorder } from './egress';
 
 export interface StateStorage {
@@ -11,12 +19,14 @@ export interface StateStorage {
 export interface State {
   readonly vault: TokenVault;
   readonly recorder: EgressRecorder;
+  /** What answers about documents have revealed. */
+  readonly leaks: LeakBudget;
   events: readonly LedgerEvent[];
 }
 
 const storedSchema = z.object({
   state: z
-    .object({ vault: z.unknown(), events: z.array(ledgerEventSchema).default([]) })
+    .object({ vault: z.unknown(), leaks: z.unknown().optional(), events: z.array(ledgerEventSchema).default([]) })
     .nullish(),
   payloads: z.array(payloadSchema).nullish(),
 });
@@ -51,7 +61,7 @@ export class StateStore {
         // From here on a new call must queue a new write, because this one takes its picture now.
         this.#queued = undefined;
         const s = await this.get();
-        this.#running = this.storage.save({ vault: s.vault.snapshot(), events: s.events });
+        this.#running = this.storage.save({ vault: s.vault.snapshot(), leaks: s.leaks.snapshot(), events: s.events });
         await this.#running;
       });
     return this.#queued;
@@ -92,6 +102,7 @@ function restore(raw: unknown, now: () => number): State {
   const { state, payloads } = storedSchema.parse(raw ?? {});
   return {
     vault: state ? TokenVault.fromSnapshot(state.vault) : new TokenVault(),
+    leaks: state ? LeakBudget.fromSnapshot(state.leaks) : new LeakBudget(),
     recorder: new EgressRecorder({ now, restored: payloads ?? [] }),
     events: state?.events ?? [],
   };

@@ -8,7 +8,7 @@
 .play-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 clamp(16px, 1.8vw, 30px); border-bottom: 2px solid currentColor; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 .play-model .play-head { color: var(--lime); border-color: #555; }
 .play-head button { padding: 6px 0; border: 0; background: none; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
-.play-star { width: 18px; height: 18px; }
+.play-eye { width: 20px; height: 20px; }
 .play-field { position: relative; flex: 1; display: grid; }
 .play-field > * {
   grid-area: 1 / 1;

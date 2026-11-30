@@ -1,12 +1,14 @@
-import { createClient, MODELS, runAgent, type Post } from '@understudy/agent';
+import { createClient, MODELS, runAgent, type LlmClient, type Post } from '@understudy/agent';
 import {
   parseMsgResult,
   type Action,
   type ActResult,
+  type CheckResult,
   type LedgerEvent,
   type Msg,
   type Observation,
   type Provider,
+  type Question,
 } from '@understudy/core';
 import { PROVIDER_STORAGE_KEY, providerConfigSchema } from '../../src/providers';
 
@@ -25,18 +27,23 @@ export interface RunOptions {
 export async function* startRun(options: RunOptions): AsyncIterable<LedgerEvent> {
   const { tabId, provider, signal } = options;
   const goal = await tokenizeGoal(options.goal, tabId);
-  const config = providerConfigSchema.parse((await chrome.storage.local.get(PROVIDER_STORAGE_KEY))[PROVIDER_STORAGE_KEY]);
-  const model = provider === 'ollama' ? config.ollamaModel : MODELS[provider];
   const events = runAgent(goal, {
-    llm: createClient(provider, post(provider), model),
+    llm: await clientFor(provider),
     observe: () => observe(tabId),
     act: (action) => act(action, options),
+    check: (question) => check(question, options),
     maxSteps: MAX_STEPS,
   });
   for await (const event of events) {
     yield event;
     if (signal.aborted) return;
   }
+}
+
+/** A model whose every request goes through the worker, which checks and records it. */
+export async function clientFor(provider: Provider): Promise<LlmClient> {
+  const config = providerConfigSchema.parse((await chrome.storage.local.get(PROVIDER_STORAGE_KEY))[PROVIDER_STORAGE_KEY]);
+  return createClient(provider, post(provider), provider === 'ollama' ? config.ollamaModel : MODELS[provider]);
 }
 
 export async function send(msg: Msg): Promise<unknown> {
@@ -76,6 +83,11 @@ async function act(action: Action, { tabId, signal, askConsent }: RunOptions): P
   if (!(await askConsent(result.token, origin))) return result;
   await send({ type: 'consent', token: result.token, origin });
   return perform(action, tabId);
+}
+
+async function check(question: Question, { tabId, signal }: RunOptions): Promise<CheckResult> {
+  if (signal.aborted) return { ok: false, reason: 'error' };
+  return parseMsgResult(await send({ type: 'check', tabId, question }), 'check_result').result;
 }
 
 async function perform(action: Action, tabId: number): Promise<ActResult> {

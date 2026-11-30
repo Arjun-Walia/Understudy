@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Account opening</title>
+    <style>
+      body { margin: 0; padding: 40px; background: #f3f1ea; color: #111; font: 17px/1.5 system-ui, sans-serif; }
+      form { display: grid; gap: 14px; max-width: 420px; }
+      label { display: grid; gap: 4px; }
+      input { padding: 8px; font: inherit; }
+    </style>
+  </head>
+  <body>
+    <h1>Account opening</h1>
+    <p>One applicant, two documents.</p>
+    <form onsubmit="event.preventDefault(); echo.textContent = `Received ${applicant.value}, born ${born.value}`">
+      <label>Full name <input id="applicant" autocomplete="off" /></label>
+      <label>Date of birth <input id="born" type="date" /></label>
+      <label>Permanent account number <input id="pan" autocomplete="off" /></label>
+      <button>Submit</button>
+    </form>
+    <p id="echo"></p>
+  </body>
+</html>

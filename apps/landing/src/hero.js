@@ -3,14 +3,14 @@ import { $, $$, burst, canHover, clamp, isReduced, lerp, scramble, whileVisible 
 const SECRET = 'Secrets';
 
 /** Same number of letters, so the bar does not change width while it changes its mind. */
-const REDACTED = ['*******', '[[PAN]]', '[[OTP]]', '█▓█▓█▓█'];
+const REDACTED = ['███████', '[[PAN]]', '[[OTP]]', '█▓█▓█▓█'];
 
 export function startHero() {
   const hero = $('.hero');
   if (!hero) return;
   splitLetters($$('.hero-word:not(.headline-token)', hero));
   startSecret($('.headline-token', hero));
-  startBurst($('.hero-tile', hero), '#000');
+  startEnvelope($('.hero-tile', hero));
   startBurst($('.hero-mark', hero), 'mixed');
   startBlink(hero);
   if (!isReduced() && canHover()) startPointer(hero);
@@ -50,6 +50,11 @@ function startSecret(token) {
 function lockWidth(token) {
   token.style.width = '';
   token.style.width = `${(token.offsetWidth / parseFloat(getComputedStyle(token).fontSize)).toFixed(4)}em`;
+}
+
+/** It opens for anybody. What is inside is a bar, because that is all anybody gets. */
+function startEnvelope(tile) {
+  tile?.addEventListener('click', () => tile.classList.toggle('is-open'));
 }
 
 function startBurst(target, tone) {

@@ -66,7 +66,7 @@ describe('events', () => {
     const store = createUnderstudyStore();
     const [first, second] = [detected('PAN'), detected('CARD')];
     store.getState().append(second);
-    store.getState().restore({ events: [first, second], payloads: [{ ts: 1, url: 'u', body: 'b' }] });
+    store.getState().restore({ events: [first, second], payloads: [{ ts: 1, url: 'u', body: 'b' }], documents: [], revealed: {} });
     expect(store.getState().events).toEqual([first, second]);
     expect(egressPayloads(store.getState())).toEqual([{ ts: 1, url: 'u', body: 'b' }]);
   });

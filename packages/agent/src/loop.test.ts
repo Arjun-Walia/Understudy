@@ -44,6 +44,7 @@ async function run(
     llm,
     observe: opts.observe ?? (async () => observation('page')),
     act: opts.act ?? (async () => ({ ok: true }) as const),
+    check: async () => ({ ok: false, reason: 'error' }) as const,
     maxSteps: opts.maxSteps ?? 8,
   };
   for await (const event of runAgent('fill the form', deps)) events.push(event);

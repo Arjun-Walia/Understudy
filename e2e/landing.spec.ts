@@ -1,5 +1,6 @@
 import { chromium, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test } from './extension';
@@ -225,6 +226,131 @@ test.describe('landing benchmark', () => {
   });
 });
 
+test.describe('landing, you be the AI', () => {
+  const envelope = (page: Page, name: string) => page.locator('.envelope').filter({ hasText: name });
+  const box = (page: Page, name: string) => page.locator('.fill-box').filter({ hasText: name });
+  const value = (page: Page, name: string) => box(page, name).locator('.fill-value');
+  const PAIRS = [
+    ['Name', 'Applicant’s name', 'Asha Verma'], ['Birth date', 'Date of birth', '04/02/1994'], ['Gender', 'Gender', 'महिला'],
+    ['Aadhaar number', 'Aadhaar number', '2341 2341 2346'], ['Account number', 'Bank account number', '50100123456789'],
+  ] as const;
+
+  async function put(page: Page, name: string, where: string): Promise<void> {
+    await envelope(page, name).click();
+    await box(page, where).click();
+  }
+
+  test('no value is anywhere on the page until its envelope is in a box', async ({ page }) => {
+    await open(page);
+    const text = await page.locator('#fill').evaluate((el) => el.outerHTML);
+    for (const [, , secret] of PAIRS.filter(([name]) => name !== 'Gender')) expect(text).not.toContain(secret);
+  });
+
+  test('each envelope fills the box that asks for it, with the real code', async ({ page }) => {
+    await open(page);
+    for (const [name, where, expected] of PAIRS) {
+      await put(page, name, where);
+      await expect(value(page, where)).toHaveText(expected);
+    }
+    await expect(page.locator('.fill-done')).toBeVisible();
+    await expect(value(page, 'Remarks')).toHaveText('');
+  });
+
+  for (const [name, where] of [['Aadhaar number', 'Remarks'], ['Name', 'Remarks'], ['Aadhaar number', 'Bank account number'], ['Account number', 'Aadhaar number'], ['Account number', 'Applicant’s name']] as const) {
+    test(`${name} does not go into ${where}`, async ({ page }) => {
+      await open(page);
+      await put(page, name, where);
+      await expect(value(page, where)).toHaveText('');
+      await expect(box(page, where)).toHaveClass(/is-refused/);
+      await expect(page.locator('.fill-says')).toContainText(/does not ask|remarks/);
+      await expect(envelope(page, name)).toBeEnabled();
+    });
+  }
+
+  test('a list takes what is in it and nothing else', async ({ page }) => {
+    await open(page);
+    await put(page, 'Name', 'Gender');
+    await expect(value(page, 'Gender')).toHaveText('');
+    await expect(page.locator('.fill-says')).toContainText('no such choice');
+  });
+
+  test('a box that is filled takes no second envelope', async ({ page }) => {
+    await open(page);
+    await put(page, 'Name', 'Applicant’s name');
+    await put(page, 'Birth date', 'Applicant’s name');
+    await expect(value(page, 'Applicant’s name')).toHaveText('Asha Verma');
+    await expect(envelope(page, 'Birth date')).toBeEnabled();
+  });
+
+  test('an envelope can be taken back', async ({ page }) => {
+    await open(page);
+    await put(page, 'Name', 'Date of birth');
+    await expect(value(page, 'Date of birth')).toHaveText('Asha Verma');
+    await box(page, 'Date of birth').click();
+    await expect(value(page, 'Date of birth')).toHaveText('');
+    await expect(envelope(page, 'Name')).toBeEnabled();
+  });
+
+  test('can be dragged', async ({ page }) => {
+    await open(page);
+    await envelope(page, 'Birth date').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(900);
+    const from = (await envelope(page, 'Birth date').boundingBox())!;
+    const to = (await box(page, 'Date of birth').boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await expect(value(page, 'Date of birth')).toHaveText('04/02/1994');
+  });
+
+  test('works with the keyboard alone', async ({ page }) => {
+    await open(page);
+    await envelope(page, 'Aadhaar number').focus();
+    await page.keyboard.press('Enter');
+    await expect(envelope(page, 'Aadhaar number')).toHaveAttribute('aria-pressed', 'true');
+    await box(page, 'Aadhaar number').focus();
+    await page.keyboard.press('Enter');
+    await expect(value(page, 'Aadhaar number')).toHaveText('2341 2341 2346');
+  });
+
+  test('finishes by itself when asked, and starts again', async ({ page }) => {
+    await open(page);
+    await page.getByRole('button', { name: 'Do the rest' }).click();
+    await expect(page.locator('.fill-done')).toBeVisible();
+    for (const [, where, expected] of PAIRS) await expect(value(page, where)).toHaveText(expected);
+    await page.getByRole('button', { name: 'Start again' }).click();
+    for (const [, where] of PAIRS) await expect(value(page, where)).toHaveText('');
+    await expect(page.locator('.fill-done')).toBeHidden();
+  });
+
+  test('works with reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page);
+    await page.getByRole('button', { name: 'Do the rest' }).click();
+    await expect(value(page, 'Bank account number')).toHaveText('50100123456789');
+  });
+
+  test('the envelope in the headline opens, and shows a bar and no value', async ({ page }) => {
+    await open(page);
+    await page.waitForTimeout(1_500);
+    await page.locator('.hero-tile').click();
+    await expect(page.locator('.hero-tile')).toHaveClass(/is-open/);
+    await expect(page.locator('.hero-tile')).toHaveText('');
+  });
+});
+
+test('landing: no asterisk is left, not even for decoration', async ({ page }) => {
+  await open(page);
+  await page.locator('.hero-mark').click();
+  await page.mouse.move(600, 400);
+  const html = await page.evaluate(() => document.documentElement.outerHTML);
+  expect(html).not.toMatch(/asterisk|mark-star|class="cursor/);
+  for (const file of ['asterisk.svg', 'asterisk-black.svg']) {
+    expect(existsSync(resolve(folder, 'brand', file)), file).toBe(false);
+  }
+});
+
 test.describe('landing without help', () => {
   test('reads in full with JavaScript off', async () => {
     const browser = await chromium.launch({ channel: 'chromium' });
@@ -235,6 +361,9 @@ test.describe('landing without help', () => {
     await expect(page.locator('#play-output')).toContainText('[[AADHAAR_1]]');
     await expect(page.locator('.feature-description').first()).toBeVisible();
     await expect(page.locator('.steal-drop').first()).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'You be the AI' })).toBeVisible();
+    await expect(page.locator('.envelope').first()).toBeVisible();
+    await expect(page.locator('.fill-actions')).toBeHidden();
     await browser.close();
   });
 
@@ -257,7 +386,7 @@ test.describe('landing without help', () => {
   for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1024, 768], [1920, 1080]] as const) {
     test(`fits ${width} by ${height} without sideways scrolling`, async ({ page }) => {
       await open(page, width, height);
-      for (const id of ['#protects', '#demo', '#steal', '#benchmark', '#install']) {
+      for (const id of ['#fill', '#protects', '#demo', '#steal', '#benchmark', '#install']) {
         await page.locator(id).scrollIntoViewIfNeeded();
         expect(await page.evaluate(() => document.documentElement.scrollWidth), id).toBe(width);
       }
