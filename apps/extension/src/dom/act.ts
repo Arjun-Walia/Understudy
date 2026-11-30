@@ -1,7 +1,7 @@
 import { parseMsgResult, type Action, type ActResult, type MsgOf } from '@understudy/core';
 import { elementById } from './ids';
 import { isEditable } from './label';
-import { flagField } from './scan';
+import { flagField } from './secrets';
 import { isField, type Field } from './walk';
 
 const TOKEN = /\[\[([A-Z_]+)_[0-9]+\]\]/;

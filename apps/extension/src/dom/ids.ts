@@ -1,3 +1,13 @@
+const PREFIX_LENGTH = 6;
+
+/**
+ * Random per document, so that an id the agent learned on one page names nothing on the next. Otherwise
+ * a page could line its ids up with those of the page it is about to navigate to.
+ */
+const prefix = [...crypto.getRandomValues(new Uint8Array(PREFIX_LENGTH))]
+  .map((byte) => (byte % 36).toString(36))
+  .join('');
+
 const ids = new WeakMap<Element, string>();
 const elements = new Map<string, WeakRef<Element>>();
 let next = 1;
@@ -6,7 +16,7 @@ let next = 1;
 export function idOf(el: Element): string {
   const known = ids.get(el);
   if (known !== undefined) return known;
-  const id = `e${next++}`;
+  const id = `${prefix}-${next++}`;
   ids.set(el, id);
   elements.set(id, new WeakRef(el));
   return id;

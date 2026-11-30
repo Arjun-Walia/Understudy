@@ -1,4 +1,4 @@
-import { isElement, isField } from './walk';
+import { isElement, isField, SKIPPED } from './walk';
 
 const ROLES: Record<string, string> = {
   A: 'link',
@@ -40,34 +40,41 @@ export function isEditable(el: Element): boolean {
 
 /** The accessible name, simplified: enough for a person or a model to tell the controls apart. */
 export function labelOf(el: Element): string {
-  const candidates = [
-    el.getAttribute('aria-label'),
-    labelledBy(el),
-    isField(el) ? labelText(el) : null,
-    isField(el) && ['submit', 'reset', 'button'].includes(el.type) ? el.value : null,
-    isField(el) ? null : el.textContent,
-    el.getAttribute('placeholder'),
-    el.getAttribute('title'),
-    el.getAttribute('alt'),
-    el.getAttribute('name'),
-  ];
-  return candidates.map((text) => text?.replace(/\s+/g, ' ').trim()).find((text) => text) ?? '';
+  return labelPieces(el).join(' ');
 }
 
-function labelledBy(el: Element): string | null {
+/** The name in pieces, one per text node. Gluing them would hide a number behind its neighbour's digits. */
+export function labelPieces(el: Element): string[] {
+  const candidates: (() => (string | null)[])[] = [
+    () => [el.getAttribute('aria-label')],
+    () => labelledBy(el),
+    () => (isField(el) ? [...((el as HTMLInputElement).labels ?? [])].flatMap(textPieces) : []),
+    () => [isField(el) && ['submit', 'reset', 'button'].includes(el.type) ? el.value : null],
+    () => (isField(el) ? [] : textPieces(el)),
+    () => [el.getAttribute('placeholder')],
+    () => [el.getAttribute('title')],
+    () => [el.getAttribute('alt')],
+    () => [el.getAttribute('name')],
+  ];
+  for (const candidate of candidates) {
+    const pieces = candidate().flatMap((text) => text?.replace(/\s+/g, ' ').trim() || []);
+    if (pieces.length > 0) return pieces;
+  }
+  return [];
+}
+
+function labelledBy(el: Element): string[] {
   const ids = el.getAttribute('aria-labelledby')?.split(/\s+/).filter(Boolean) ?? [];
   const root = el.getRootNode() as Document | ShadowRoot;
-  return ids.map((id) => root.getElementById?.(id)?.textContent ?? '').join(' ');
+  return ids.flatMap((id) => {
+    const source = root.getElementById?.(id);
+    return source ? textPieces(source) : [];
+  });
 }
 
-/** Text of the labels, leaving out fields nested in them. */
-function labelText(el: Element): string {
-  const { labels } = el as HTMLInputElement;
-  return [...(labels ?? [])].map(textWithoutFields).join(' ');
-}
-
-function textWithoutFields(node: Node): string {
-  if (node.nodeType === Node.TEXT_NODE) return (node as Text).data;
-  if (isElement(node) && isField(node)) return '';
-  return [...node.childNodes].map(textWithoutFields).join('');
+/** The text nodes under `node`, leaving out fields nested in it and anything that is not shown as text. */
+function textPieces(node: Node): string[] {
+  if (node.nodeType === Node.TEXT_NODE) return [(node as Text).data];
+  if (isElement(node) && (isField(node) || SKIPPED.has(node.tagName))) return [];
+  return [...node.childNodes].flatMap(textPieces);
 }

@@ -40,7 +40,7 @@ const done: Call = { name: 'done', arguments: { summary: 'Form filled' } };
 /** The id of the element with this label, read from what the model was sent. */
 function idOf(body: string, label: string): string {
   const messages = JSON.parse(body).messages as { content: string }[];
-  const match = new RegExp(`^(e\\d+) \\w+ ${label}`, 'm').exec(messages.at(-1)!.content);
+  const match = new RegExp(`^(\\S+) \\w+ ${label}`, 'm').exec(messages.at(-1)!.content);
   if (!match) throw new Error(`no element labelled ${label}`);
   return match[1]!;
 }

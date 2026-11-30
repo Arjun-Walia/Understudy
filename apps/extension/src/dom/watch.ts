@@ -2,16 +2,21 @@ import { REDACTION_THRESHOLD } from '@understudy/core';
 import { idOf } from './ids';
 import { OVERLAY_TAG } from './overlay';
 import { scan, type DomSpan } from './scan';
-import { blockOf, innerRoots, isElement } from './walk';
+import { remember } from './secrets';
+import { blockOf, innerRoots, isElement, isField, type Field } from './walk';
 
 /** Long enough to batch a burst of changes, short enough to react well within 200 ms. */
 const THROTTLE_MS = 30;
 
+/** Scanning may take at most about this share of the time, however fast the page changes. */
+const MAX_LOAD = 1 / 8;
+
 /** More changed blocks than this and one full scan is cheaper. */
-const MAX_BLOCKS = 50;
+const MAX_BLOCKS = 400;
 
 /** Attaching a shadow root or loading a frame causes no mutation, so those are looked for on a timer. */
 const ADOPT_MS = 400;
+const ADOPT_LOAD = 1 / 20;
 
 /** A page that keeps generating matches must not flood the ledger. */
 const MAX_REPORTS = 300;
@@ -45,28 +50,36 @@ export function watch(report: (detection: Detection) => void, onScan: () => void
   const dirty = new Set<Node>();
   let live: readonly DomSpan[] = [];
   let reports = 0;
+  let scanMs = 0;
+  let adopting: ReturnType<typeof setTimeout> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const observer = new MutationObserver((records) => {
     for (const { target, type, addedNodes, removedNodes } of records) {
       const touched = [...addedNodes, ...removedNodes];
       const isOwn = type === 'childList' && touched.length > 0 && touched.every(isOverlay);
-      if (!isOwn) mark(target);
+      if (isOwn) continue;
+      for (const node of removedNodes) rememberRemoved(node);
+      // Rescan what was added, not the parent it was added to: that may be the whole page.
+      if (type === 'childList') addedNodes.forEach(mark);
+      else mark(target);
     }
   });
 
   const mark = (node: Node): void => {
     dirty.add(node);
-    timer ??= setTimeout(flush, THROTTLE_MS);
+    timer ??= setTimeout(flush, Math.max(THROTTLE_MS, scanMs / MAX_LOAD));
   };
 
   const flush = (): void => {
     timer = undefined;
+    const started = performance.now();
     const blocks = new Set([...dirty].map((node) => (node.isConnected ? (blockOf(node) ?? document) : document)));
     dirty.clear();
     if (blocks.size > MAX_BLOCKS || blocks.has(document)) rescan(document);
     else for (const block of blocks) rescan(block);
     onScan();
+    scanMs = performance.now() - started;
   };
 
   const rescan = (root: Node): void => {
@@ -99,27 +112,39 @@ export function watch(report: (detection: Detection) => void, onScan: () => void
   /** Typing changes a field's value without a mutation. */
   const onInput = (event: Event): void => {
     const [target] = event.composedPath();
-    if (target && isElement(target as Node)) mark(target as Node);
+    if (!target || !isElement(target as Node)) return;
+    // At once, not after the throttle: the page may swap the field in response to this very event.
+    if (isField(target as Element)) remember(target as Field);
+    mark(target as Node);
   };
 
   const adopt = (): void => {
+    const started = performance.now();
     for (const el of document.querySelectorAll('*')) {
       const inner = innerRoots(el).some((root) => !observed.has(root));
       if (inner) mark(el);
     }
+    adopting = setTimeout(adopt, Math.max(ADOPT_MS, (performance.now() - started) / ADOPT_LOAD));
   };
 
   observe(document);
   rescan(document);
-  const adopting = setInterval(adopt, ADOPT_MS);
+  adopting = setTimeout(adopt, ADOPT_MS);
   return {
     spans: () => live.filter(({ el }) => el.isConnected),
     stop: () => {
       clearTimeout(timer);
-      clearInterval(adopting);
+      clearTimeout(adopting);
       observer.disconnect();
     },
   };
+}
+
+/** A password field that a page replaces keeps its value after removal. This is the last chance to note it. */
+function rememberRemoved(node: Node): void {
+  if (!isElement(node)) return;
+  if (isField(node)) remember(node);
+  for (const el of node.querySelectorAll('input, textarea')) remember(el as Field);
 }
 
 function isOverlay(node: Node): boolean {

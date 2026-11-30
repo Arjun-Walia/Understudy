@@ -30,7 +30,7 @@ export interface Walked {
   roots: Node[];
 }
 
-const SKIPPED = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'HEAD', OVERLAY_TAG.toUpperCase()]);
+export const SKIPPED: ReadonlySet<string> = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'HEAD', OVERLAY_TAG.toUpperCase()]);
 const FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 
 // Realm-independent checks: an iframe has its own Element and Text constructors.
