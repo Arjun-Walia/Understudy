@@ -32,7 +32,9 @@ node apps/landing/build.mjs   # after any change in apps/landing/src or packages
 | `apps/extension/src/dom/overlay*.ts` | What a person sees on the page: boxes, entered, refused. Decoration: it may never change a result. |
 | `apps/landing/` | Public page. `src/` is bundled with the real detector and vault into `main.js` (generated, committed). Plain files, opens from disk. |
 | `fixtures/`, `e2e/` | Synthetic pages and their Playwright specs. |
-| `packages/vision`, `packages/bench` | Empty until Tasks 9 to 12. |
+| `packages/core/src/checks` | Blind checks on cards and the leak budget. `LEAK_LIMIT` is the promise made in the README. |
+| `packages/vision` | Reads a card in the side panel. Its files must all be local: the library has a CDN fallback. |
+| `packages/bench` | Empty until Task 12. |
 
 ## Rules that are not negotiable
 
@@ -42,8 +44,10 @@ node apps/landing/build.mjs   # after any change in apps/landing/src or packages
 4. **Values stay in the worker.** Ledger events, errors and logs hold kinds, tokens and origins only. The content script may receive a value only while it is executing the action that types it.
 5. **Every cross-context message is parsed with `parseMsg`.** Replies too (`parseMsgResult`).
 6. **Synthetic data only.** Use documented test numbers. Build API-key fixtures at runtime so scanners do not flag them.
-7. **No remote code.** CSP is `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'`.
-8. **Tests first.** Watch the test fail for the right reason, then implement. For a security check, also break the check once and confirm that a test notices.
+7. **No text or pixel of an image leaves the panel.** Only the fields the user confirmed, to the worker, and tokens from there.
+8. **Never replace a value on a site that does not hold it**, and never compare a secret with a value a page chose. Either one answers a guess.
+9. **No remote code.** CSP is `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'`.
+10. **Tests first.** Watch the test fail for the right reason, then implement. For a security check, also break the check once and confirm that a test notices.
 
 ## Interface rules
 
