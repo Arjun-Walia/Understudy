@@ -3,6 +3,7 @@ import type { LedgerEvent } from '@understudy/core';
 const REFUSALS: Record<string, string> = {
   origin_mismatch: 'Refused: wrong site',
   needs_consent: 'Held for your approval',
+  wrong_field: 'Refused: this box does not ask for it',
 };
 
 const DROPPED: Record<string, string> = {

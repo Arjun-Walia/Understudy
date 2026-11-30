@@ -1,5 +1,5 @@
 import {
-  DOCUMENT_FIELDS,
+  FIELDS_OF,
   DOCUMENT_TYPES,
   parseDocument,
   parseMsgResult,
@@ -11,14 +11,37 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowSlot, Glyph } from './glyphs';
 import { send } from './run';
 
-export const CARD_NAMES: Record<DocumentType, string> = { AADHAAR_CARD: 'Aadhaar', PAN_CARD: 'PAN' };
+export const CARD_NAMES: Record<DocumentType, string> = {
+  AADHAAR_CARD: 'Aadhaar',
+  PAN_CARD: 'PAN',
+  MARKSHEET: 'Marksheet',
+  PASSBOOK: 'Passbook',
+};
 
-const LABELS: Record<DocumentField, string> = { name: 'Name', birth_date: 'Birth date', number: 'Number' };
+const LABELS: Record<DocumentField, string> = {
+  name: 'Name',
+  father_name: "Father's name",
+  birth_date: 'Birth date',
+  gender: 'Gender',
+  number: 'Number',
+  roll_number: 'Roll number',
+  year: 'Year',
+  percentage: 'Percentage',
+  account_number: 'Account number',
+  ifsc: 'IFSC',
+};
 
 const PROBLEMS: Record<DocumentField, string> = {
   name: 'Use letters only, as printed on the card.',
+  father_name: 'Use letters only, as printed on the card.',
   birth_date: 'Write it as DD/MM/YYYY.',
   number: 'This number does not pass the check for this card.',
+  gender: 'Write Female, Male or Other.',
+  roll_number: 'Use the digits and letters printed on the marksheet.',
+  year: 'Write a year with four digits.',
+  percentage: 'Write a number up to 100, with at most two decimals.',
+  account_number: 'Use 9 to 18 digits.',
+  ifsc: 'An IFSC looks like HDFC0001234.',
 };
 
 interface CardFormProps {
@@ -41,11 +64,12 @@ export function CardForm({ card, origin, tabId, note, onClose }: CardFormProps) 
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     setFailure('');
-    const parsed = parseDocument({ type, fields }, new Date());
+    const own = Object.fromEntries(FIELDS_OF[type].map((field) => [field, fields[field] ?? '']));
+    const parsed = parseDocument({ type, fields: own }, new Date());
     setProblems(parsed.ok ? [] : parsed.problems);
     if (!parsed.ok) return setFailure(parsed.problems.length === 0 ? 'Fill in at least one field.' : '');
     try {
-      const reply = parseMsgResult(await send({ type: 'document_add', tabId, origin, document: { type, fields } }), 'document_result');
+      const reply = parseMsgResult(await send({ type: 'document_add', tabId, origin, document: { type, fields: own } }), 'document_result');
       if (reply.ok) return onClose();
       setProblems(reply.problems);
       setFailure(reply.problems.length === 0 ? 'Not added. Is the tab still on this site, and are there fewer than five cards?' : '');
@@ -59,12 +83,12 @@ export function CardForm({ card, origin, tabId, note, onClose }: CardFormProps) 
       <h2 ref={title} tabIndex={-1} className="display section-title">Is this<br />right?</h2>
       {note && <p>{note}</p>}
       <label className="stack label">
-        Card
+        Document
         <select className="field" value={type} onChange={(event) => setType(event.target.value as DocumentType)}>
           {DOCUMENT_TYPES.map((option) => <option key={option} value={option}>{CARD_NAMES[option]}</option>)}
         </select>
       </label>
-      {DOCUMENT_FIELDS.map((field) => {
+      {FIELDS_OF[type].map((field) => {
         const isWrong = problems.includes(field);
         return (
           <div key={field} className="stack label">

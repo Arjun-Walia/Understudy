@@ -1,6 +1,7 @@
-import { parseMsgResult, type DocumentInput, type DocumentRecord } from '@understudy/core';
+import { FIELDS_OF, parseMsgResult, type DocumentInput, type DocumentRecord } from '@understudy/core';
 import { useState, type DragEvent } from 'react';
 import { CARD_NAMES, CardForm } from './CardForm';
+import { FillPanel } from './FillPanel';
 import { Glyph, Tokens } from './glyphs';
 import { Meter } from './Meter';
 import { ACCEPTED_IMAGES, ImageProblem, readImage } from './readImage';
@@ -44,8 +45,8 @@ export function CardsTab() {
       setReading(true);
       try {
         const card = await readImage(file);
-        const isComplete = card && Object.keys(card.fields).length === 3;
-        if (!card) throw new ImageProblem('No Aadhaar or PAN card was found in this image.');
+        const isComplete = card && Object.keys(card.fields).length === FIELDS_OF[card.type].length;
+        if (!card) throw new ImageProblem('No Aadhaar, PAN, marksheet or passbook was found in this image.');
         await open(card, isComplete ? 'Check what was read.' : 'Some fields could not be read. Fill them in, or leave them empty.');
       } finally {
         setReading(false);
@@ -61,8 +62,8 @@ export function CardsTab() {
         />
       ) : (
         <div className="prompt stack">
-          <h2 className="display prompt-title">Show it<br />a card.</h2>
-          <p>The agent can check a card it never sees. It gets tokens, and answers to a few questions.</p>
+          <h2 className="display prompt-title">Drop your<br />documents.</h2>
+          <p>They are read on this device. The AI gets sealed tokens, fills forms with them, and never sees a value.</p>
           <DropZone isReading={isReading} onFile={(file) => void read(file)} />
           <button type="button" className="button button-outline" disabled={isReading} onClick={() => void attempt(() => open(EMPTY, ''))}>
             Type it instead <Glyph name="token" />
@@ -70,6 +71,7 @@ export function CardsTab() {
           {problem && <p role="alert" className="setting-error">{problem}</p>}
         </div>
       )}
+      {documents.length > 0 && !draft && <FillPanel />}
       <Meter />
       <ul className="card-list" aria-label="Added cards">
         {documents.map((document) => <Card key={document.id} document={document} />)}
@@ -110,7 +112,7 @@ function DropZone({ isReading, onFile }: { isReading: boolean; onFile: (file: Fi
         }}
       />
       <strong role="status">{isReading ? 'Reading on this device' : 'Choose or drop an image'}</strong>
-      <span>Aadhaar front or PAN. The image is read here and sent nowhere.</span>
+      <span>Aadhaar, PAN, marksheet or passbook. Read here, sent nowhere.</span>
       <i aria-hidden="true" />
     </label>
   );

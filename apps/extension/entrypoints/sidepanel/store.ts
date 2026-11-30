@@ -49,6 +49,9 @@ export interface UnderstudyState extends History, Cards {
   /** The page the live detections belong to. */
   livePage: string | undefined;
   settings: Settings;
+  /** The agent acts on the page. Filling at the same time would only confuse both. */
+  isAgentRunning: boolean;
+  setAgentRunning(isAgentRunning: boolean): void;
   append(event: LedgerEvent): void;
   restore(history: History & Cards): void;
   loadSettings(): Promise<void>;
@@ -64,6 +67,8 @@ export function createUnderstudyStore(): StoreApi<UnderstudyState> {
     liveDetections: [],
     livePage: undefined,
     settings: DEFAULT_SETTINGS,
+    isAgentRunning: false,
+    setAgentRunning: (isAgentRunning) => set({ isAgentRunning }),
 
     append: (event) => set((state) => withEvent(state, event)),
 
