@@ -38,14 +38,14 @@ describe('readCard', () => {
   it('reads an Aadhaar card', () => {
     expect(read(AADHAAR)).toEqual({
       type: 'AADHAAR_CARD',
-      fields: { name: 'Asha Verma', birth_date: '04/02/1994', number: '2341 2341 2346' },
+      fields: { name: 'Asha Verma', birth_date: '04/02/1994', gender: 'Female', number: '2341 2341 2346' },
     });
   });
 
   it('reads a PAN card, and does not take the father for the holder', () => {
     expect(read(PAN)).toEqual({
       type: 'PAN_CARD',
-      fields: { name: 'ASHA VERMA', birth_date: '04/02/1994', number: 'ABCPE1234F' },
+      fields: { name: 'ASHA VERMA', father_name: 'RAVI VERMA', birth_date: '04/02/1994', number: 'ABCPE1234F' },
     });
   });
 
@@ -56,7 +56,7 @@ describe('readCard', () => {
 
   it('does not take the father when the holder is unreadable', () => {
     const words = PAN.filter(({ box }) => box.y < 130 || box.y > 190);
-    expect(read(words)?.fields).toEqual({ birth_date: '04/02/1994', number: 'ABCPE1234F' });
+    expect(read(words)?.fields).toEqual({ father_name: 'RAVI VERMA', birth_date: '04/02/1994', number: 'ABCPE1234F' });
   });
 
   it('does not take the next label for a name', () => {
@@ -73,13 +73,13 @@ describe('readCard', () => {
     const words = AADHAAR.map((word) => (word.text === '2346' ? { ...word, text: '2347' } : word));
     expect(read(words)).toEqual({
       type: 'AADHAAR_CARD',
-      fields: { name: 'Asha Verma', birth_date: '04/02/1994' },
+      fields: { name: 'Asha Verma', birth_date: '04/02/1994', gender: 'Female' },
     });
   });
 
   it('leaves out a name that does not look like one', () => {
     const words = AADHAAR.map((word) => (word.text === 'Verma' ? { ...word, text: 'V3rma' } : word));
-    expect(read(words)?.fields).toEqual({ birth_date: '04/02/1994', number: '2341 2341 2346' });
+    expect(read(words)?.fields).toEqual({ birth_date: '04/02/1994', gender: 'Female', number: '2341 2341 2346' });
   });
 
   it('leaves out a field that was read with little confidence', () => {
