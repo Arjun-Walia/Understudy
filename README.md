@@ -106,44 +106,37 @@ Use invented data. Never demonstrate with real IDs.
 
 ### Trust zones
 
-Everything inside the browser box runs on the device. One path leaves it, and that path has a gate.
+Everything except the model provider runs on your device. One path leaves it, and that path has a gate.
 
 ```mermaid
-flowchart LR
-  subgraph Browser["Your browser"]
-    direction LR
-    subgraph Tab["Web page (untrusted)"]
-      DOM["DOM, shadow roots,<br/>same-origin frames"]
-    end
-    subgraph CS["Content script"]
-      Scan["Scan and detect"]
-      Act["Execute actions"]
-      Draw["Overlay"]
-    end
-    subgraph SW["Background worker (the only place with values)"]
-      Router["Router<br/>who may ask for what"]
-      Vault[("Token vault<br/>session memory")]
-      Gate["Egress gate<br/>and recorder"]
-    end
-    subgraph Panel["Side panel"]
-      Loop["Agent loop"]
-      UI["Ledger, Sent, consent"]
-    end
+flowchart TB
+  DOM["Web page, untrusted<br/>DOM, shadow roots, same-origin frames"]
+  subgraph CS["Content script"]
+    Scan["Scan and detect"]
+    Act["Execute the action"]
   end
-  LLM["Model provider"]
+  subgraph SW["Background worker: the only place that keeps values"]
+    Router["Router: who may ask for what"]
+    Vault[("Token vault")]
+    Gate["Egress gate and recorder"]
+  end
+  subgraph Panel["Side panel"]
+    Loop["Agent loop"]
+    UI["Ledger, Sent, consent"]
+  end
+  LLM["Model provider, outside your device"]
 
   DOM --> Scan
-  Act --> DOM
-  Draw -.-> DOM
-  Scan -- "text and spans" --> Router
+  Scan -->|text and spans| Router
   Router <--> Vault
-  Router -- "tokenized observation" --> Loop
-  Loop -- "action with tokens" --> Router
-  Router -- "value, for this action only" --> Act
-  Loop -- "request body" --> Gate
-  Gate == "tokens only" ==> LLM
-  LLM -- "tool calls" --> Loop
-  Router --> UI
+  Router -->|tokenized observation| Loop
+  Router -->|events| UI
+  Loop -->|action with tokens| Router
+  Router -->|value, for this action only| Act
+  Act --> DOM
+  Loop -->|request body| Gate
+  Gate ==>|tokens only| LLM
+  LLM -->|tool calls| Loop
 ```
 
 ### Components
