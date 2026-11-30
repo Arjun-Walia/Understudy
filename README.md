@@ -6,11 +6,12 @@
 
 <p align="center">
   <strong>Agents act. Secrets stay.</strong><br>
-  Drop photos of your documents. Press one button. Any form fills itself, and the AI never learns even your name.
+  Drop photos of your documents. Press one button. The form fills itself, and the AI never learns even your name.
 </p>
 
 <p align="center">
   <a href="https://understudy-eight.vercel.app/">Live site</a> ·
+  <a href="https://understudy-eight.vercel.app/#fill">You be the AI</a> ·
   <a href="https://understudy-eight.vercel.app/#demo">Try the detector</a> ·
   <a href="https://understudy-eight.vercel.app/#steal">Try to steal a token</a> ·
   <a href="#quick-start">Install</a> ·
@@ -51,7 +52,7 @@ Blurring or blocking the data breaks the task: an agent cannot fill a form with 
 
 A Chrome and Edge extension that stands between you and the AI in your browser.
 
-**Fill any form from photos, with an AI that sees none of it.** Your documents are read on your device and sealed into tokens. The AI is asked one question: which token belongs in which box? It reads the form, in any language, and answers with pairs. Your computer puts the values in. The AI never looks again.
+**Fill a form from photos, with an AI that sees none of it.** Your documents are read on your device and sealed into tokens. The AI is asked one question: which token belongs in which box? It reads the form, in Hindi or English, and answers with pairs. Your computer puts the values in. The AI never looks again.
 
 > The AI knows which box needs your birthday. It doesn't know when your birthday is.
 
@@ -120,11 +121,12 @@ Nothing is submitted. That is for you to do.
 
 ### On the website
 
-1. **Detect.** Open the [playground](https://understudy-eight.vercel.app/#demo). Type `Aadhaar 2341 2341 2346` and watch it become a token. Change the last digit: the checksum fails and the number is left alone.
-2. **Attack.** Open the [origin check demo](https://understudy-eight.vercel.app/#steal). Drag a token to the hostile site. It is refused by the same code the extension uses. Drag it to its own site and the value appears.
-3. **Measure.** Scroll on. The page benchmarks the detector on your machine, in front of you.
-4. **Run it for real.** With the extension installed, open a form, type invented values, and give the agent a task. The boxes, the lime flash on entry and the red refusal are drawn by the extension on the live page.
-5. **Prove it.** Open **Sent**. Search the recorded bodies for anything you typed. Only tokens are there.
+1. **You be the AI.** On the [website](https://understudy-eight.vercel.app/#fill), match five sealed envelopes to a Hindi form without seeing a value. It runs the extension's own vault, lock and list matching.
+2. **Detect.** Open the [playground](https://understudy-eight.vercel.app/#demo). Type `Aadhaar 2341 2341 2346` and watch it become a token. Change the last digit: the checksum fails and the number is left alone.
+3. **Attack.** Open the [origin check demo](https://understudy-eight.vercel.app/#steal). Drag a token to the hostile site. It is refused by the same code the extension uses. Drag it to its own site and the value appears.
+4. **Measure.** Scroll on. The page benchmarks the detector on your machine, in front of you.
+5. **Run it for real.** With the extension installed, open a form, type invented values, and give the agent a task. The boxes, the lime flash on entry and the red refusal are drawn by the extension on the live page.
+6. **Prove it.** Open **Sent**. Search the recorded bodies for anything you typed. Only tokens are there.
 
 ### The blind check demo
 
@@ -460,7 +462,7 @@ Working rules for contributors and coding agents, including the non-negotiable o
 | `packages/vision` | 30 | Finding the fields of a document |
 | `packages/agent` | 69 | Agent loop, four model adapters |
 | `apps/extension` | 198 | Router, egress, state, providers, panel store |
-| End to end | 193 | The built extension and the website in Chromium |
+| End to end | 209 | The built extension and the website in Chromium |
 
 The end-to-end agent runs use a local stand-in for the model, and compare the bytes it receives with the bytes the inspector shows. One further test, against a real local model, is opt-in.
 
@@ -485,7 +487,7 @@ Run it yourself at [understudy-eight.vercel.app/#benchmark](https://understudy-e
 - **Undetected data is sent.** Redaction reduces exposure. It is not a guarantee about every format that exists.
 - **Origin binding covers values, not behaviour.** It stops a value from reaching the wrong site. It does not stop an agent from clicking the wrong button.
 - **The vault is in memory but not encrypted.**
-- **One hosted model has been verified live, for Fill:** `deepseek-flash` matched 16 of 16 boxes of the Hindi form in three runs, in 1.6 to 2.1 seconds each, with made-up tokens. Other models, and the agent's own tools, have not. Adapters are tested against recorded shapes. A CPU-only run of `qwen3:8b` did not finish in time on the development laptop.
+- **One hosted model has been verified live, for Fill:** `deepseek-flash` matched 16 of 16 boxes of the Hindi form in three runs, in 1.6 to 2.1 seconds each, with made-up tokens. A run in the extension itself worked too. Other models, and the agent's own tools, have not. Adapters are tested against recorded shapes. A CPU-only run of `qwen3:8b` did not finish in time on the development laptop.
 
 ## Roadmap
 
@@ -495,7 +497,7 @@ Run it yourself at [understudy-eight.vercel.app/#benchmark](https://understudy-e
 - [ ] Second independent security review
 - [x] Blind checks on ID cards, read on the device, with a leak limit
 - [x] Field lock: identity numbers go only into a box that asks for them
-- [x] Fill any form from photos of documents, with a model that sees no value
+- [x] Fill forms from photos of documents, with a model that sees no value
 - [ ] Full page benchmark with an independent judge
 - [ ] MCP bridge, so other agents get the same sanitized view
 - [ ] Names and addresses with an on-device model
