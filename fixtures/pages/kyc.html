@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>KYC details</title>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; margin: 32px; max-width: 720px; }
+      label { display: block; margin: 12px 0; }
+      input { display: block; font: inherit; padding: 6px; }
+      .segments { display: flex; gap: 8px; }
+      .segments input { width: 5em; }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>KYC details</h1>
+      <section aria-label="Profile card">
+        <p id="split">Aadhaar: <span>2341</span><span>2341</span><span>2346</span></p>
+        <p>PAN ABCPE1234F</p>
+        <p>Card <b>4242</b> <b>4242</b> <b>4242</b> <b>4242</b></p>
+      </section>
+      <div id="app"></div>
+      <div class="segments" id="segments">
+        <input aria-label="Part one" maxlength="4" value="9999" />
+        <input aria-label="Part two" maxlength="4" value="9999" />
+        <input aria-label="Part three" maxlength="4" value="0019" />
+      </div>
+      <open-card></open-card>
+      <closed-card></closed-card>
+      <iframe title="Contact" srcdoc="<p>Write to asha.test@example.com</p>"></iframe>
+      <p class="hidden">Invisible note ABCPK9876L</p>
+      <p>Thank you for choosing us. Your request has been recorded and is on its way.</p>
+      <p id="order">Order reference 234123412347</p>
+    </main>
+    <script type="module" src="/kyc.js"></script>
+  </body>
+</html>
