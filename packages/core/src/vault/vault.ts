@@ -1,12 +1,12 @@
-import { z } from '../zod';
 import { REDACTION_THRESHOLD } from '../detect/text';
 import { KINDS, type Kind, type Span } from '../types';
-import { SEPARATOR_CLASS, stripSeparators, toAsciiDigits } from '../validators/normalize';
+import { z } from '../zod';
+import { canonical, TOKEN_SHAPE } from './kinds';
 
 export interface VaultEntry {
   value: string;
   kind: Kind;
-  /** Origin of the page the value was first captured on. */
+  /** Origin of the page the value was captured on. The only place it may return to by default. */
   origin: string;
 }
 
@@ -20,14 +20,15 @@ export interface RehydrateContext {
   allow: readonly string[];
 }
 
-const TOKEN_SHAPE = String.raw`\[\[[A-Z_]+_[0-9]+\]\]`;
+export interface VaultOptions {
+  /** A page may not make the vault grow without bound. */
+  maxPerOrigin?: number;
+}
+
+const DEFAULT_MAX_PER_ORIGIN = 5_000;
 
 /** Origin of sandboxed and data: documents. Every such document shares it, so it proves nothing. */
 const OPAQUE_ORIGIN = 'null';
-
-const NUMERIC_KINDS: ReadonlySet<Kind> = new Set(['AADHAAR', 'AADHAAR_VID', 'CARD', 'PHONE']);
-const UPPERCASE_KINDS: ReadonlySet<Kind> = new Set(['PAN', 'IFSC']);
-const LOWERCASE_KINDS: ReadonlySet<Kind> = new Set(['EMAIL', 'UPI']);
 
 const snapshotSchema = z.object({
   entries: z.array(
@@ -43,17 +44,26 @@ const snapshotSchema = z.object({
 
 export type VaultSnapshot = z.infer<typeof snapshotSchema>;
 
-/** Maps tokens to real values. Lives in the background worker and never leaves the extension. */
+/**
+ * Maps tokens to real values. Lives in the background worker and never leaves the extension.
+ * Tokens are per origin: a site that shows a value first must not become its owner everywhere.
+ */
 export class TokenVault {
   readonly #entries = new Map<string, VaultEntry>();
   readonly #tokens = new Map<string, string>();
-  readonly #counts = new Map<Kind, number>();
+  readonly #kindCounts = new Map<Kind, number>();
+  readonly #originCounts = new Map<string, number>();
   readonly #consents = new Set<string>();
+  readonly #maxPerOrigin: number;
 
-  static fromSnapshot(raw: unknown): TokenVault {
+  constructor({ maxPerOrigin = DEFAULT_MAX_PER_ORIGIN }: VaultOptions = {}) {
+    this.#maxPerOrigin = maxPerOrigin;
+  }
+
+  static fromSnapshot(raw: unknown, options?: VaultOptions): TokenVault {
     const parsed = snapshotSchema.safeParse(raw);
     if (!parsed.success) throw new Error('Invalid vault snapshot');
-    const vault = new TokenVault();
+    const vault = new TokenVault(options);
     for (const { token, ...entry } of parsed.data.entries) vault.#add(token, entry);
     for (const consent of parsed.data.consents) vault.#consents.add(consent);
     return vault;
@@ -66,11 +76,18 @@ export class TokenVault {
     };
   }
 
-  /** Returns the token for `value`, minting one on first sight. The same value keeps the same token. */
+  get size(): number {
+    return this.#entries.size;
+  }
+
+  /** Returns the token for `value` on `origin`, minting one on first sight. */
   tokenFor(kind: Kind, value: string, origin: string): string {
-    const known = this.#tokens.get(identity(kind, value));
+    const known = this.#tokens.get(identity({ kind, value, origin }));
     if (known !== undefined) return known;
-    const token = `[[${kind}_${(this.#counts.get(kind) ?? 0) + 1}]]`;
+    if ((this.#originCounts.get(origin) ?? 0) >= this.#maxPerOrigin) {
+      throw new Error('This site shows too many private values');
+    }
+    const token = `[[${kind}_${(this.#kindCounts.get(kind) ?? 0) + 1}]]`;
     this.#add(token, { value, kind, origin });
     return token;
   }
@@ -94,17 +111,28 @@ export class TokenVault {
     return [...this.#entries].map(([token, entry]) => [token, { ...entry }]);
   }
 
+  values(): VaultEntry[] {
+    return [...this.#entries.values()].map((entry) => ({ ...entry }));
+  }
+
+  /** Entries minted after the vault held `size` of them, in order. */
+  since(size: number): [string, VaultEntry][] {
+    return [...this.#entries].slice(size).map(([token, entry]) => [token, { ...entry }]);
+  }
+
   clear(): void {
     this.#entries.clear();
     this.#tokens.clear();
-    this.#counts.clear();
+    this.#kindCounts.clear();
+    this.#originCounts.clear();
     this.#consents.clear();
   }
 
   #add(token: string, entry: VaultEntry): void {
     this.#entries.set(token, entry);
-    this.#tokens.set(identity(entry.kind, entry.value), token);
-    this.#counts.set(entry.kind, (this.#counts.get(entry.kind) ?? 0) + 1);
+    this.#tokens.set(identity(entry), token);
+    this.#kindCounts.set(entry.kind, (this.#kindCounts.get(entry.kind) ?? 0) + 1);
+    this.#originCounts.set(entry.origin, (this.#originCounts.get(entry.origin) ?? 0) + 1);
   }
 }
 
@@ -117,15 +145,14 @@ export function redactText(text: string, spans: readonly Span[], vault: TokenVau
         : [{ kind, confidence, start, end }],
     ),
   );
-  for (const { start, end } of ranges) {
+  const out: string[] = [];
+  let last = 0;
+  for (const { kind, start, end } of ranges) {
     if (start < 0 || end > text.length || start >= end) throw new RangeError('Span lies outside the text');
+    out.push(text.slice(last, start), vault.tokenFor(kind, text.slice(start, end), origin));
+    last = end;
   }
-  // Mint left to right so numbering follows reading order, then splice right to left so offsets hold.
-  const tokens = ranges.map(({ kind, start, end }) => vault.tokenFor(kind, text.slice(start, end), origin));
-  return ranges.reduceRight(
-    (out, { start, end }, i) => out.slice(0, start) + tokens[i] + out.slice(end),
-    text,
-  );
+  return out.join('') + text.slice(last);
 }
 
 /** Puts real values back, if every known token in `text` may be used on `ctx.origin`. */
@@ -149,71 +176,8 @@ export function rehydrate(text: string, vault: TokenVault, ctx: RehydrateContext
   };
 }
 
-/** Shorter values would match ordinary text everywhere. */
-const MIN_SCRUB_LENGTH = 3;
-
-/** Values shorter than this are replaced only as whole words. */
-const WHOLE_WORD_BELOW = 6;
-
-/**
- * Replaces any vaulted value that still appears in `text`, whatever its formatting. Detection works
- * on shape, so this is what stops a page from echoing a password as plain text.
- */
-export function scrubKnownValues(text: string, vault: TokenVault): string {
-  const known = vault
-    .entries()
-    .filter(([, { value }]) => value.length >= MIN_SCRUB_LENGTH)
-    .toSorted(([, a], [, b]) => b.value.length - a.value.length);
-  if (known.length === 0) return text;
-
-  const alternatives = [TOKEN_SHAPE, ...known.map(([, entry]) => valuePattern(entry))];
-  const pattern = new RegExp(alternatives.map((source) => `(${source})`).join('|'), 'g');
-  const normalized = toAsciiDigits(text);
-  let out = '';
-  let last = 0;
-  for (const match of normalized.matchAll(pattern)) {
-    // Group 1 is an existing token, left as it is; group i + 2 belongs to known[i].
-    const index = match.findIndex((group, i) => i > 1 && group !== undefined) - 2;
-    const token = known[index]?.[0];
-    if (token === undefined) continue;
-    out += text.slice(last, match.index) + token;
-    last = match.index + match[0].length;
-  }
-  return out + text.slice(last);
-}
-
-function valuePattern({ kind, value }: VaultEntry): string {
-  if (NUMERIC_KINDS.has(kind)) {
-    const number = [...canonical(kind, value)].map(escape).join(`[${SEPARATOR_CLASS}./]{0,3}`);
-    return `(?<![0-9])${number}(?![0-9])`;
-  }
-  const isCaseless = UPPERCASE_KINDS.has(kind) || LOWERCASE_KINDS.has(kind);
-  const body = toAsciiDigits(value)
-    .split(/(\s+)/)
-    .map((part, i) => (i % 2 === 1 ? '\\s+' : isCaseless ? [...part].map(anyCase).join('') : escape(part)))
-    .join('');
-  return value.length < WHOLE_WORD_BELOW ? `(?<![A-Za-z0-9])${body}(?![A-Za-z0-9])` : body;
-}
-
-function escape(literal: string): string {
-  return literal.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
-}
-
-function anyCase(ch: string): string {
-  return /[A-Za-z]/.test(ch) ? `[${ch.toUpperCase()}${ch.toLowerCase()}]` : escape(ch);
-}
-
-/** The spelling-independent form of a value: two captures with the same identity share a token. */
-function canonical(kind: Kind, value: string): string {
-  if (kind === 'PHONE') return stripSeparators(value).slice(-10);
-  if (NUMERIC_KINDS.has(kind)) return stripSeparators(value);
-  if (UPPERCASE_KINDS.has(kind)) return value.toUpperCase();
-  if (LOWERCASE_KINDS.has(kind)) return value.toLowerCase();
-  return value;
-}
-
-function identity(kind: Kind, value: string): string {
-  return `${kind}:${canonical(kind, value)}`;
+function identity({ kind, value, origin }: VaultEntry): string {
+  return JSON.stringify([origin, kind, canonical(kind, value)]);
 }
 
 function consentKey(token: string, origin: string): string {
@@ -229,15 +193,15 @@ interface Range {
 
 /** Joins overlapping ranges so that no part of either value is left behind. */
 function mergeOverlaps(ranges: readonly Range[]): Range[] {
-  return ranges
-    .toSorted((a, b) => a.start - b.start)
-    .reduce<Range[]>((merged, range) => {
-      const last = merged.at(-1);
-      if (last === undefined || range.start >= last.end) return [...merged, range];
-      const stronger = range.confidence > last.confidence ? range : last;
-      return [
-        ...merged.slice(0, -1),
-        { kind: stronger.kind, confidence: stronger.confidence, start: last.start, end: Math.max(last.end, range.end) },
-      ];
-    }, []);
+  const merged: Range[] = [];
+  for (const range of ranges.toSorted((a, b) => a.start - b.start)) {
+    const last = merged.at(-1);
+    if (last === undefined || range.start >= last.end) {
+      merged.push(range);
+      continue;
+    }
+    const { kind, confidence } = range.confidence > last.confidence ? range : last;
+    merged[merged.length - 1] = { kind, confidence, start: last.start, end: Math.max(last.end, range.end) };
+  }
+  return merged;
 }

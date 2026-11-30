@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { detectText } from '../detect/text';
-import { redactText, rehydrate, scrubKnownValues, TokenVault } from './vault';
+import { scrubKnownValues } from './scrub';
+import { redactText, rehydrate, TokenVault } from './vault';
 
 const BANK = 'https://bank.test';
 const EVIL = 'https://evil.test';
@@ -39,7 +40,7 @@ describe('TokenVault.tokenFor', () => {
     expect(vault.tokenFor('PASSWORD', 'Hunter2!', BANK)).not.toBe(vault.tokenFor('PASSWORD', 'hunter2!', BANK));
   });
 
-  it('keeps the first capture origin when another site shows the same value', () => {
+  it('is not rebound when another site shows the same value', () => {
     const token = vault.tokenFor('AADHAAR', AADHAAR, BANK);
     vault.tokenFor('AADHAAR', AADHAAR, EVIL);
     expect(vault.resolve(token)).toEqual({ value: AADHAAR, kind: 'AADHAAR', origin: BANK });
@@ -199,31 +200,31 @@ describe('rehydrate', () => {
 describe('scrubKnownValues', () => {
   it('tokenizes a password that a page mirrors as plain text', () => {
     vault.tokenFor('PASSWORD', 'correct horse', BANK);
-    expect(scrubKnownValues('You typed: correct horse!', vault)).toBe('You typed: [[PASSWORD_1]]!');
+    expect(scrubKnownValues('You typed: correct horse!', vault, BANK)).toBe('You typed: [[PASSWORD_1]]!');
   });
 
   it('catches another formatting of a known number', () => {
     vault.tokenFor('AADHAAR', AADHAAR, BANK);
-    expect(scrubKnownValues('n=234123412346', vault)).toBe('n=[[AADHAAR_1]]');
-    expect(scrubKnownValues('n=2341.2341.2346', vault)).toBe('n=[[AADHAAR_1]]');
+    expect(scrubKnownValues('n=234123412346', vault, BANK)).toBe('n=[[AADHAAR_1]]');
+    expect(scrubKnownValues('n=2341.2341.2346', vault, BANK)).toBe('n=[[AADHAAR_1]]');
   });
 
   it('replaces short secrets only as whole words', () => {
     vault.tokenFor('CVV', '123', BANK);
-    expect(scrubKnownValues('cvv 123, order 91234', vault)).toBe('cvv [[CVV_1]], order 91234');
+    expect(scrubKnownValues('cvv 123, order 91234', vault, BANK)).toBe('cvv [[CVV_1]], order 91234');
   });
 
   it('prefers the longest value and never rewrites inside a token', () => {
     vault.tokenFor('PASSWORD', 'PASSWORD', BANK);
     vault.tokenFor('PASSWORD', 'PASSWORD-long', BANK);
-    expect(scrubKnownValues('[[PASSWORD_2]] PASSWORD-long PASSWORD', vault)).toBe(
+    expect(scrubKnownValues('[[PASSWORD_2]] PASSWORD-long PASSWORD', vault, BANK)).toBe(
       '[[PASSWORD_2]] [[PASSWORD_2]] [[PASSWORD_1]]',
     );
   });
 
   it('treats regex characters in a secret literally', () => {
     vault.tokenFor('PASSWORD', 'p.*(x)+[a]$&', BANK);
-    expect(scrubKnownValues('= p.*(x)+[a]$& =', vault)).toBe('= [[PASSWORD_1]] =');
-    expect(scrubKnownValues('paaax', vault)).toBe('paaax');
+    expect(scrubKnownValues('= p.*(x)+[a]$& =', vault, BANK)).toBe('= [[PASSWORD_1]] =');
+    expect(scrubKnownValues('paaax', vault, BANK)).toBe('paaax');
   });
 });

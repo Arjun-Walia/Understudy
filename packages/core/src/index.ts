@@ -8,5 +8,7 @@ export * from './validators/normalize';
 export * from './validators/pan';
 export * from './validators/upi';
 export * from './validators/verhoeff';
+export * from './vault/kinds';
+export * from './vault/scrub';
 export * from './vault/vault';
 export { z } from './zod';
