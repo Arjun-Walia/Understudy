@@ -108,6 +108,16 @@ describe('tokenize', () => {
     expect(JSON.stringify(broadcasts)).not.toContain('2341');
   });
 
+  it('does not reply until the vault is stored, so a suspended worker cannot lose a token', async () => {
+    let isStored = false;
+    deps.save = async () => {
+      await new Promise((done) => setTimeout(done, 20));
+      isStored = true;
+    };
+    await router().handle(tokenize(AADHAAR), content(BANK));
+    expect(isStored).toBe(true);
+  });
+
   it('logs a repeated value only once', async () => {
     const r = router();
     await r.handle(tokenize(AADHAAR), content(BANK));

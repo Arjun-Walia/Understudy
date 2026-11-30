@@ -7,7 +7,7 @@ const STYLE = `
   :host { all: initial; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; }
   .box { position: fixed; box-sizing: border-box; border: 2px solid #000; outline: 2px solid #e5ff66; border-radius: 4px; }
   .miss { border-style: dashed; outline-color: #d9d9d9; }
-  .tag { position: absolute; left: -2px; bottom: 100%; padding: 1px 6px; background: #000; color: #e5ff66;
+  .tag { position: absolute; right: -2px; bottom: 100%; padding: 1px 6px; background: #000; color: #e5ff66;
     font: 500 11px/16px "JetBrains Mono", ui-monospace, monospace; white-space: nowrap; }
 `;
 
