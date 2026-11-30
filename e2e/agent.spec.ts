@@ -155,7 +155,7 @@ test.describe('agent', () => {
       document.body.append(Object.assign(document.createElement('p'), { textContent: 'lorem '.repeat(400_000) }));
     });
     await runGoal(panel, 'Fill this KYC form.');
-    await finished(panel.page);
+    await expect(panel.page.getByRole('status')).toHaveText('Stopped');
     expect(model.received).toEqual([]);
   });
 
@@ -164,7 +164,7 @@ test.describe('agent', () => {
       turn === 1 ? [type(idOf(body, 'Security code'), '[[PASSWORD_1]]')] : [done];
     const { page, panel } = await setUp(context, extensionId, 'kyc.html', script);
     await runGoal(panel, 'Use my password.');
-    const allow = panel.page.getByRole('button', { name: 'Allow once for this site' });
+    const allow = panel.page.getByRole('button', { name: 'Allow for this session' });
     await allow.waitFor();
     await expect(page.locator('#mirror')).not.toContainText('"cvv"');
     await allow.click();
