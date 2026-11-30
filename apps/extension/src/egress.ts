@@ -1,4 +1,4 @@
-import { MODELS, SYSTEM_PROMPT, TOOLS } from '@understudy/agent';
+import { FILL_PROMPT, FILL_TOOL, MODELS, SYSTEM_PROMPT, TOOLS } from '@understudy/agent';
 import { createScrubber, detectText, type Kind, type Payload, type TokenVault } from '@understudy/core';
 import { maskTokens } from './mask';
 
@@ -111,9 +111,10 @@ function parseNested(text: string): unknown {
 /** Text we wrote ourselves. A weak password such as "user" may equal it without being leaked by it. */
 const FIXED_TEXT: ReadonlySet<string> = new Set([
   SYSTEM_PROMPT,
-  ...[...leaves(TOOLS)].map((leaf) => leaf.text),
+  FILL_PROMPT,
+  ...[...leaves([...TOOLS, FILL_TOOL])].map((leaf) => leaf.text),
   ...Object.values(MODELS),
   ...['user', 'assistant', 'system', 'tool', 'model', 'function', 'text', 'ephemeral', 'default', 'ok'],
-  ...['yes', 'no', 'unsure', 'Failed: limit_reached', 'Failed: not_a_document_value'],
+  ...['yes', 'no', 'unsure', 'Failed: limit_reached', 'Failed: not_a_document_value', 'Failed: wrong_field'],
   ...['tool_use', 'tool_result', 'thinking', 'redacted_thinking', 'Failed: not_found', 'Failed: error'],
 ]);

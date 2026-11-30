@@ -1,6 +1,8 @@
 import { parseMsg, type Msg } from '@understudy/core';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { act } from '../src/dom/act';
+import { fillBox } from '../src/dom/fill';
+import { readForm } from '../src/dom/form';
 import { Overlay } from '../src/dom/overlay';
 import { snapshot } from '../src/dom/snapshot';
 import { watch, type Detection } from '../src/dom/watch';
@@ -32,6 +34,10 @@ export default defineContentScript({
         reply();
         return;
       }
+      if (msg?.type === 'form_read' || msg?.type === 'fill_box') {
+        void answerForm(msg, overlay).then(reply);
+        return true;
+      }
       if (msg?.type !== 'observe' && msg?.type !== 'act') return;
       void answer(msg, overlay).then(reply);
       return true;
@@ -54,6 +60,23 @@ async function answer(msg: Extract<Msg, { type: 'observe' | 'act' }>, overlay: O
     if (msg.type === 'act') return { type: 'act_result', result: { ok: false, reason: 'error' } };
     const reason = error instanceof Error ? error.message : 'Unexpected error';
     return { type: 'observe_result', ok: false, error: reason.slice(0, 1_000) };
+  }
+}
+
+async function answerForm(msg: Extract<Msg, { type: 'form_read' | 'fill_box' }>, overlay: Overlay): Promise<Msg> {
+  try {
+    if (msg.type === 'form_read') {
+      await domReady();
+      decorate(() => overlay.reading());
+      return await readForm();
+    }
+    const { box, token } = msg.pair;
+    const result = await fillBox(msg.pair, msg.confirmed);
+    if (result === 'filled') decorate(() => overlay.acted({ type: 'type', id: box, text: token }, { ok: true }));
+    return { type: 'fill_box_result', result };
+  } catch {
+    if (msg.type === 'fill_box') return { type: 'fill_box_result', result: 'error' };
+    return { type: 'form_result', ok: false, reason: 'unreadable' };
   }
 }
 

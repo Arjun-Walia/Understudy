@@ -1,5 +1,5 @@
 import { KINDS, type Kind } from '@understudy/core';
-import { labelOf } from './label';
+import { labelOf, toWords } from './label';
 import type { Field } from './walk';
 
 const AUTOCOMPLETE_KINDS: Record<string, Kind> = {
@@ -74,12 +74,4 @@ function kindFromName(el: Field): Kind | undefined {
   const names = [el.name, el.id, el.getAttribute('placeholder'), el.getAttribute('title'), labelOf(el)];
   const words = names.map(toWords).join(' | ');
   return NAME_KINDS.find(([pattern]) => pattern.test(words))?.[1];
-}
-
-/** "otpCode" and "user_password" become separate words. */
-function toWords(name: string | null): string {
-  return (name ?? '')
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .replace(/[^A-Za-z0-9]+/g, ' ')
-    .toLowerCase();
 }

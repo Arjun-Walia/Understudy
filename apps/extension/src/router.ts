@@ -1,9 +1,11 @@
 import {
   createScrubber,
   detectText,
+  isLocked,
   KINDS,
   parseMsg,
   parseMsgResult,
+  partOf,
   REDACTION_THRESHOLD,
   redactText,
   rehydrate,
@@ -14,13 +16,17 @@ import {
   type Msg,
   type MsgOf,
   type Observation,
+  type Part,
   type Payload,
   type Provider,
+  type RehydrateResult,
   type TokenVault,
 } from '@understudy/core';
 import { createDocumentDesk, withDocuments } from './documents';
 import { findLeak } from './egress';
+import { createFormDesk } from './fill';
 import { disarmTokens, maskTokens, tokensStandAlone } from './mask';
+import { createQueue } from './queue';
 import { StateStore, type State, type StateStorage } from './state';
 
 /** Who sent a message, as reported by the browser. Nothing here comes from the message itself. */
@@ -39,6 +45,14 @@ export interface Endpoint {
 export interface Tab {
   id: number;
   url: string;
+}
+
+/** What a tab is being asked to type right now. */
+export interface Pending {
+  text: string;
+  part: Part;
+  /** The user pointed at this box, so the lock does not apply. */
+  confirmed: boolean;
 }
 
 export interface RouterDeps extends StateStorage {
@@ -76,6 +90,8 @@ const PANEL_TYPES: ReadonlySet<Msg['type']> = new Set<Msg['type']>([
   'document_add',
   'document_remove',
   'check',
+  'form_read',
+  'fill_box',
 ]);
 const CONTENT_TYPES: ReadonlySet<Msg['type']> = new Set<Msg['type']>(['tokenize', 'rehydrate', 'ledger']);
 
@@ -92,7 +108,10 @@ const detectionSchema = z.object({
 export function createRouter(deps: RouterDeps): Router {
   const store = new StateStore(deps, deps.now);
   /** The text each tab is currently being asked to type. A value is only released into this window. */
-  const typing = new Map<number, string>();
+  const typing = new Map<number, Pending>();
+
+  /** One action per tab at a time, so that none can take the place of another that is in flight. */
+  const inTurn = createQueue<number>();
 
   const log = (s: State, kind: LedgerEvent['kind'], detail: Record<string, unknown>): void => {
     const event: LedgerEvent = { id: deps.newId(), ts: deps.now(), kind, detail };
@@ -101,6 +120,15 @@ export function createRouter(deps: RouterDeps): Router {
   };
 
   const desk = createDocumentDesk({ store, now: deps.now, log });
+
+  const forms = createFormDesk({
+    store,
+    tab: deps.tab,
+    sendToTab: deps.sendToTab,
+    log,
+    assertNothingLeft: (texts, s, origin) => assertNothingLeft(texts, s.vault, origin),
+    typing,
+  });
 
   const drop = async (detail: Record<string, unknown>): Promise<undefined> => {
     log(await store.get(), 'dropped', detail);
@@ -133,11 +161,15 @@ export function createRouter(deps: RouterDeps): Router {
         return tab ? tokenize(msg, new URL(tab.url).origin, sanitizeTask) : drop({ reason: 'no_tab' });
       }
       case 'document_add':
-      case 'check': {
+      case 'check':
+      case 'form_read':
+      case 'fill_box': {
         // Read from the browser at the time of asking: a tab that moved on is another site.
         const tab = await deps.tab(msg.tabId);
         if (!tab) return drop({ reason: 'no_tab' });
         const { origin } = new URL(tab.url);
+        if (msg.type === 'form_read') return forms.read(tab);
+        if (msg.type === 'fill_box') return inTurn(tab.id, () => forms.fill(msg, tab));
         return msg.type === 'check' ? desk.check(msg, origin) : desk.add(msg, origin);
       }
       case 'document_remove':
@@ -192,12 +224,16 @@ export function createRouter(deps: RouterDeps): Router {
   }
 
   async function release(msg: MsgOf<'rehydrate'>, origin: string, tabId: number): Promise<Msg | undefined> {
-    if (typing.get(tabId) !== msg.text) return drop({ reason: 'no_action_in_flight', origin });
+    const pending = typing.get(tabId);
+    if (pending?.text !== msg.text || pending.part !== (msg.part ?? NO_PART)) {
+      return drop({ reason: 'no_action_in_flight', origin });
+    }
     const s = await store.get();
     if (!tokensStandAlone(msg.text, s.vault)) return drop({ reason: 'token_not_alone', origin });
-    const result = rehydrate(msg.text, s.vault, { origin, allow: await deps.allowlist() });
+    const tokens = (msg.text.match(/\[\[[A-Z_]+_[0-9]+\]\]/g) ?? []).filter((token) => s.vault.resolve(token));
+    const allowed = rehydrate(msg.text, s.vault, { origin, allow: await deps.allowlist() });
+    const result = allowed.ok ? unlock(allowed, tokens, msg, pending, s.vault) : allowed;
     if (result.ok) {
-      const tokens = (msg.text.match(/\[\[[A-Z_]+_[0-9]+\]\]/g) ?? []).filter((token) => s.vault.resolve(token));
       // From here on this site may echo the value.
       for (const token of tokens) s.vault.recordRelease(token, origin);
       if (tokens.length > 0) log(s, 'rehydrated', { tokens, origin });
@@ -245,7 +281,11 @@ export function createRouter(deps: RouterDeps): Router {
   async function act(msg: MsgOf<'act'>): Promise<Msg> {
     const tab = await target(msg.tabId).catch(() => undefined);
     if (!tab) return { type: 'act_result', result: { ok: false, reason: 'not_found' } };
-    if (msg.action.type === 'type') typing.set(tab.id, msg.action.text);
+    return inTurn(tab.id, () => perform(msg, tab));
+  }
+
+  async function perform(msg: MsgOf<'act'>, tab: Tab): Promise<Msg> {
+    if (msg.action.type === 'type') typing.set(tab.id, { text: msg.action.text, part: NO_PART, confirmed: false });
     try {
       const reply = parseMsgResult(await deps.sendToTab(tab.id, { type: 'act', action: msg.action }), 'act_result');
       // A tab that closed or never finished loading will fail its next observation, which is the right place.
@@ -292,6 +332,25 @@ export function createRouter(deps: RouterDeps): Router {
   }
 
   return { handle, payloads: () => store.current?.recorder.all() ?? [] };
+}
+
+/** The agent types whole texts. Parts exist for filling forms only. */
+const NO_PART: Part = 'full';
+
+/** The last two conditions: a locked kind goes only where it is asked for, and only the part that was planned. */
+function unlock(
+  allowed: { ok: true; text: string },
+  tokens: readonly string[],
+  { text, fits }: MsgOf<'rehydrate'>,
+  { part, confirmed }: Pending,
+  vault: TokenVault,
+): RehydrateResult {
+  const locked = tokens.find((token) => isLocked(vault.resolve(token)!.kind));
+  if (locked && !confirmed && fits !== true) return { ok: false, reason: 'wrong_field', token: locked };
+  if (part === NO_PART) return allowed;
+  const entry = vault.resolve(text);
+  const value = entry && partOf(entry.kind, entry.value, part);
+  return value == null ? { ok: false, reason: 'wrong_field', token: text } : { ok: true, text: value };
 }
 
 type Sanitize = (segments: MsgOf<'tokenize'>['segments'], vault: TokenVault, origin: string) => string[];

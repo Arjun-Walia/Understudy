@@ -179,7 +179,7 @@ describe('act and rehydrate', () => {
   const actOn = async (r: ReturnType<typeof router>, origin: string, text: string, ask = text) => {
     let answer: Msg | undefined;
     tabReply = async (_msg, tabId) => {
-      answer = await r.handle({ type: 'rehydrate', text: ask }, content(origin, tabId));
+      answer = await r.handle({ type: 'rehydrate', text: ask, fits: true }, content(origin, tabId));
       const result =
         answer?.type !== 'rehydrate_result'
           ? { ok: false, reason: 'error' }

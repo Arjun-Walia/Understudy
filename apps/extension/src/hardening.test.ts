@@ -76,7 +76,7 @@ describe('C5: a token must stand alone in what is typed', () => {
     await r.handle(tokenize(`${AADHAAR} ABCPE1234F`), content(BANK));
     let answer: Msg | undefined;
     tabReply = async (_msg, tabId) => {
-      answer = await r.handle({ type: 'rehydrate', text }, content(BANK, tabId));
+      answer = await r.handle({ type: 'rehydrate', text, fits: true }, content(BANK, tabId));
       return { type: 'act_result', result: { ok: false, reason: 'error' } };
     };
     await r.handle({ type: 'act', tabId: 1, action: { type: 'type', id: 'e1', text } }, panel);

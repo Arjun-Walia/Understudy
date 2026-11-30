@@ -79,7 +79,8 @@ export class Overlay {
     if (!this.#host || (action.type !== 'type' && action.type !== 'click')) return;
     const el = elementById(action.id);
     const box = el && boxOfElement(el);
-    if (!result.ok && result.reason === 'origin_mismatch') return this.#refused(result.token ?? '', box);
+    if (!result.ok && result.reason === 'origin_mismatch') return this.#refused(`${result.token ?? ''} belongs to another site`, box);
+    if (!result.ok && result.reason === 'wrong_field') return this.#refused(`This box does not ask for ${result.token ?? ''}`, box);
     if (!box) return;
     if (!result.ok) {
       if (result.reason === 'needs_consent') this.#around(box, 'flash wait', 'WAITING FOR YOU', REFUSAL_MS);
@@ -90,9 +91,9 @@ export class Overlay {
     this.#around(box, 'flash', token ? `ENTERED ${token}` : 'TYPED', FLASH_MS);
   }
 
-  #refused(token: string, box: Box | null): void {
+  #refused(why: string, box: Box | null): void {
     const stamp = make('div', 'stamp', 'Refused');
-    stamp.append(make('small', '', `${token} belongs to another site`));
+    stamp.append(make('small', '', why));
     Object.assign(stamp.style, {
       left: `${Math.max(24, (box?.x ?? innerWidth / 4) - 10)}px`,
       top: `${Math.min(Math.max(40, (box?.y ?? innerHeight / 3) + 24), Math.max(40, innerHeight - 260))}px`,
