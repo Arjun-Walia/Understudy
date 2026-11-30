@@ -280,7 +280,7 @@ export function createRouter(deps: RouterDeps): Router {
   }
 
   async function overlay(msg: MsgOf<'overlay'>): Promise<undefined> {
-    const tab = await deps.activeTab();
+    const tab = await target(msg.tabId);
     // A tab without our content script (a browser page, say) has nothing to draw on.
     if (tab) await deps.sendToTab(tab.id, msg).catch(() => undefined);
     return undefined;

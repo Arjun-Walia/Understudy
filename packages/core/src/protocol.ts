@@ -57,6 +57,8 @@ export const observationSchema = z.object({
   text,
   elements: z.array(z.object({ id, role: z.string().max(100), label: text })),
   screenshot: z.instanceof(Blob).optional(),
+  /** Time spent reading the page, for the latency budget. */
+  scanMs: z.number().nonnegative().optional(),
   verified: z.boolean(),
 });
 
@@ -121,7 +123,7 @@ const msgSchema = z.discriminatedUnion('type', [
     events: z.array(ledgerEventSchema),
     payloads: z.array(payloadSchema),
   }),
-  z.object({ type: z.literal('overlay'), on: z.boolean() }),
+  z.object({ type: z.literal('overlay'), on: z.boolean(), tabId }),
 
   // Offscreen OCR host (Task 9).
   z.object({ type: z.literal('ocr_request'), requestId: id, image: z.string().max(MAX_BODY) }),
