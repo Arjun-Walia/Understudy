@@ -462,7 +462,7 @@ Working rules for contributors and coding agents, including the non-negotiable o
 | `packages/vision` | 30 | Finding the fields of a document |
 | `packages/agent` | 69 | Agent loop, four model adapters |
 | `apps/extension` | 198 | Router, egress, state, providers, panel store |
-| End to end | 209 | The built extension and the website in Chromium |
+| End to end | 220 | The built extension and the website in Chromium |
 
 The end-to-end agent runs use a local stand-in for the model, and compare the bytes it receives with the bytes the inspector shows. One further test, against a real local model, is opt-in.
 
@@ -481,13 +481,13 @@ Run it yourself at [understudy-eight.vercel.app/#benchmark](https://understudy-e
 
 - **Pages are text only.** Images, canvas, PDFs and cross-origin frames on a page are not read, so the agent does not receive them.
 - **Documents:** Aadhaar front, PAN, marksheet and passbook, in English print. Marksheets and passbooks differ between boards and banks, and anything can be typed instead.
-- **Forms:** one page per press. Not filled: read-only date pickers, numbers split over several boxes, styled lists that hide the real one, frames of another site, files, and addresses.
+- **Forms:** one page per press. A question that is already answered is left as it is, so a gender that a form selects by default has to be checked by hand. Not filled: read-only date pickers, numbers split over several boxes, styled lists that hide the real one, frames of another site, files, and addresses.
 - **Keeping values from a form-filling AI is not new.** FillFast, for one, says it does so for values you type in. Tested on drawn samples, not on photographs of real cards. Reading a card does not prove that it is genuine.
 - **Names, street addresses, and one-time codes in ordinary text** are not detected, and can reach the model.
 - **Undetected data is sent.** Redaction reduces exposure. It is not a guarantee about every format that exists.
 - **Origin binding covers values, not behaviour.** It stops a value from reaching the wrong site. It does not stop an agent from clicking the wrong button.
 - **The vault is in memory but not encrypted.**
-- **One hosted model has been verified live, for Fill:** `deepseek-flash` matched 16 of 16 boxes of the Hindi form in three runs, in 1.6 to 2.1 seconds each, with made-up tokens. A run in the extension itself worked too. Other models, and the agent's own tools, have not. Adapters are tested against recorded shapes. A CPU-only run of `qwen3:8b` did not finish in time on the development laptop.
+- **One hosted model has been verified live, for Fill:** `deepseek-flash` matched 16 of 16 boxes of the Hindi form in three runs, in 1.6 to 2.1 seconds each, with made-up tokens. A run in the extension itself worked too. Filling was also tried on nine public forms, with the tab cut off from the network and a scripted model in place of the real one; it filled boxes on all of them. Other models, and the agent's own tools, have not. Adapters are tested against recorded shapes. A CPU-only run of `qwen3:8b` did not finish in time on the development laptop.
 
 ## Roadmap
 
