@@ -345,6 +345,63 @@ test.describe('fill, forms as they really are', () => {
     });
   }
 
+  for (const [name, html] of [
+    ['with a label behind each button, as on DemoQA', '<div class="row"><div><div>Gender</div></div><div><div><input type="radio" name="g" id="r1" value="1"><label for="r1">Male</label></div><div><input type="radio" name="g" id="r2" value="2"><label for="r2">Female</label></div></div></div>'],
+    ['with a label before each button', '<div>Gender <label for="r1">Male</label><input type="radio" name="g" id="r1" value="1"><label for="r2">Female</label><input type="radio" name="g" id="r2" value="2"></div>'],
+    ['inside their labels', '<div><span>Gender</span> <label>Male <input type="radio" name="g" value="1"></label><label>Female <input type="radio" name="g" value="2"></label></div>'],
+    ['in a table', '<table><tr><td>Gender</td><td><label><input type="radio" name="g" value="1">Male</label><label><input type="radio" name="g" value="2">Female</label></td></tr></table>'],
+    ['with nothing before them but their name', '<p><label><input type="radio" name="gender" value="1">Male</label><label><input type="radio" name="gender" value="2">Female</label></p>'],
+  ] as const) {
+    test(`loose radio buttons ${name} are asked about by their question, not by their first choice`, async ({ context, extensionId }) => {
+      const { page, panel } = await lab(context, extensionId, `<form>${html}</form>`, [[/^gender$/i, '[[GENDER_1]]']]);
+      await pressFill(panel);
+      expect(question().match(/^b\d+ .*$/gm)).toEqual([expect.stringMatching(/^b1 radio gender$/i)]);
+      await expect(page.locator('input:checked')).toHaveValue('2');
+    });
+  }
+
+  test('loose radio buttons in a whole form in one fieldset keep their own question', async ({ context, extensionId }) => {
+    const html = '<form><fieldset><legend>Personal details</legend><label>Name <input id="a"></label><div>Gender <label><input type="radio" name="g" value="1">Male</label><label><input type="radio" name="g" value="2">Female</label></div></fieldset></form>';
+    const { page, panel } = await lab(context, extensionId, html, [[/Name/, '[[PERSON_1]]'], [/^Gender$/, '[[GENDER_1]]']]);
+    await pressFill(panel);
+    expect(question()).not.toContain('Personal details');
+    await expect(page.locator('input:checked')).toHaveValue('2');
+  });
+
+  for (const when of ['focus', 'focusin', 'click']) {
+    test(`a calendar that opens on ${when} does not come between Fill and the next box`, async ({ context, extensionId }) => {
+      const html = `<form><label>Date of birth <input id="a" style="display:block"></label><label>Gender <select id="b" style="display:block"><option>Select</option><option>Male</option><option>Female</option></select></label></form>
+        <div id="calendar" style="display:none;position:absolute;left:0;top:30px;width:400px;height:300px;background:#fff">December 2026</div>`;
+      const { page, panel } = await lab(context, extensionId, html, [[/birth/, '[[BIRTH_DATE_1]]'], [/Gender/, '[[GENDER_1]]']]);
+      await page.evaluate((type) => document.querySelector('#a')!.addEventListener(type, () => void (document.querySelector<HTMLElement>('#calendar')!.style.display = 'block')), when);
+      await pressFill(panel);
+      expect(await page.evaluate(() => [...document.querySelectorAll<any>('#a, #b')].map((el) => el.selectedOptions?.[0].text ?? el.value))).toEqual(['04/02/1994', 'Female']);
+    });
+  }
+
+  test('a page that works on leaving a box, such as one that masks a number, still hears of it', async ({ context, extensionId }) => {
+    const html = '<form><label>Aadhaar number <input id="a"></label><input type="hidden" id="real"></form>';
+    const { page, panel } = await lab(context, extensionId, html, [[/Aadhaar/, '[[AADHAAR_1]]']]);
+    await page.evaluate(() => {
+      const box = document.querySelector<HTMLInputElement>('#a')!;
+      box.addEventListener('blur', () => {
+        document.querySelector<HTMLInputElement>('#real')!.value = box.value;
+        box.value = '********2346';
+      });
+    });
+    await pressFill(panel);
+    await expect(status(panel)).toContainText('1 filled');
+    expect([await valueOf(page, 'a'), await valueOf(page, 'real')]).toEqual(['********2346', '2341 2341 2346']);
+  });
+
+  test('Fill leaves the keyboard where the user had it', async ({ context, extensionId }) => {
+    const { page, panel } = await lab(context, extensionId, '<form><input id="mine" value="typing"><label>Name <input id="a"></label></form>', [[/Name/, '[[PERSON_1]]']]);
+    await page.locator('#mine').focus();
+    await pressFill(panel);
+    expect(await valueOf(page, 'a')).toBe('Asha Verma');
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('mine');
+  });
+
   test('a search box of another site in the header does not stop the form below it', async ({ context, extensionId }) => {
     const html = '<form action="https://search.test/"><label>Aadhaar <input id="b"></label></form><form><label>Name <input id="a"></label></form>';
     const { page, panel } = await lab(context, extensionId, html, [[/Name/, '[[PERSON_1]]'], [/Aadhaar/, '[[AADHAAR_1]]']]);

@@ -1,5 +1,6 @@
 import { fits, type Kind } from '@understudy/core';
 import { explicitLabel, labelOf, toWords } from './label';
+import { radioGroup, radios } from './radio';
 import { isElement, isField, SKIPPED, type Field } from './walk';
 
 /** Far more than is sent. The worker cuts it, after it has been cleaned. */
@@ -10,7 +11,7 @@ const MAX_LEVELS = 4;
 
 /** What a box asks for, in the words a person reads next to it. */
 export function questionOf(el: Field): string {
-  const label = explicitLabel(groupOf(el)) || nearbyText(groupOf(el)) || (isRadio(el) ? '' : labelOf(el));
+  const label = isRadio(el) ? radioQuestion(el) : explicitLabel(el) || nearbyText(el) || labelOf(el);
   const hint = el.tagName === 'SELECT' ? emptyOption(el as HTMLSelectElement) : el.getAttribute('placeholder');
   const text = hint && !label.includes(hint) ? `${label} (${hint})` : label;
   return text.replace(/\s+/g, ' ').trim().slice(0, MAX_LABEL);
@@ -30,13 +31,20 @@ export function choiceOf(el: HTMLInputElement): string {
   return explicitLabel(el) || textOf(el.nextSibling) || textOf(el.nextElementSibling);
 }
 
-/** Radio buttons are asked about together. The question stands with their group. */
-function groupOf(el: Field): Element {
-  if (!isRadio(el)) return el;
-  return el.closest('fieldset, [role="radiogroup"]') ?? el;
+/**
+ * Radio buttons are asked about together. Their question stands with the group or before its first button.
+ * What stands at a button is an answer, so the labels of the buttons are passed over.
+ */
+function radioQuestion(el: HTMLInputElement): string {
+  const group = radioGroup(el);
+  if (group) return explicitLabel(group) || nearbyText(group);
+  const buttons = radios(el);
+  const answers = new Set<Node>(buttons.flatMap(({ labels }) => [...(labels ?? [])]));
+  const first = buttons[0] ?? el;
+  return nearbyText(first.closest('label') ?? first, answers) || toWords(el.name);
 }
 
-function isRadio(el: Field): boolean {
+function isRadio(el: Field): el is HTMLInputElement {
   return el.type === 'radio';
 }
 
@@ -47,7 +55,7 @@ function emptyOption(el: HTMLSelectElement): string {
 }
 
 /** The text just before a box: the cell to its left, or the line it stands on. Many forms have no labels. */
-function nearbyText(el: Element): string {
+function nearbyText(el: Element, passOver: ReadonlySet<Node> = new Set()): string {
   const cell = el.closest('td, th');
   for (let before = cell?.previousElementSibling ?? null; before; before = before.previousElementSibling) {
     const text = textOf(before);
@@ -56,6 +64,7 @@ function nearbyText(el: Element): string {
   let node: Node = el;
   for (let level = 0; level < MAX_LEVELS; level++) {
     for (let before = node.previousSibling; before; before = before.previousSibling) {
+      if (passOver.has(before)) continue;
       const text = textOf(before);
       if (text) return text;
       // Another question's box: what stands before it belongs to it. Parts of one question follow each other.
