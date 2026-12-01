@@ -1,11 +1,12 @@
 import { isFreeText, KINDS, parseMsgResult, pickOption, type FillResult, type Kind, type MsgOf, type Pair } from '@understudy/core';
 import { asksFor, choiceOf, questionOf } from './asks';
-import { isEmpty, isFillable, radios, sendsElsewhere, typeOf } from './form';
+import { isEmpty, isFillable, sendsElsewhere, typeOf } from './form';
 import { elementById } from './ids';
+import { radios } from './radio';
 import { flagField } from './secrets';
 import { isSeen, isUncovered } from './seen';
 import { isField, type Field } from './walk';
-import { announce, forField, setNativeValue } from './write';
+import { announce, forField, leave, setNativeValue } from './write';
 
 /** Asks the worker for the planned part of one value. Only answered while this tab is filling that box. */
 export type Release = (pair: Pair, fits: boolean) => Promise<MsgOf<'rehydrate_result'>>;
@@ -45,10 +46,11 @@ function put(el: Field, kind: Kind, pair: Pair, value: string): boolean {
   if (el.tagName === 'SELECT') return select(el as HTMLSelectElement, kind, pair, value);
   const text = shaped(el as HTMLInputElement, kind, pair, value);
   if (text === null) return false;
-  (el as HTMLElement).focus({ preventScroll: true });
   setNativeValue(el, text);
   announce(el);
-  return el.value !== '';
+  const isKept = el.value !== '';
+  leave(el);
+  return isKept;
 }
 
 function select(el: HTMLSelectElement, kind: Kind, { part }: Pair, value: string): boolean {
@@ -58,6 +60,7 @@ function select(el: HTMLSelectElement, kind: Kind, { part }: Pair, value: string
   // Not by value: options may share one.
   chosen.selected = true;
   announce(el);
+  leave(el);
   return true;
 }
 

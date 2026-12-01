@@ -24,6 +24,15 @@ export function forField(el: Field, value: string): string {
   return new Set(order).size === 3 ? order.map((letter) => parts[letter]).join(hint![2]) : value;
 }
 
+/**
+ * Tells the page that the box was left, which is when many check or mask what is in it. The box is never
+ * entered: that would open the site's calendar on top of the next box, and take the keyboard from the user.
+ */
+export function leave(el: Element): void {
+  el.dispatchEvent(new FocusEvent('blur', { composed: true }));
+  el.dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true }));
+}
+
 export function announce(el: Element): void {
   el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true }));
   el.dispatchEvent(new Event('change', { bubbles: true }));

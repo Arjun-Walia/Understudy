@@ -1,6 +1,7 @@
 import { MAX_BOXES, parseMsgResult, type FormBox, type Kind, type MsgOf } from '@understudy/core';
 import { questionOf } from './asks';
 import { idOf } from './ids';
+import { radios } from './radio';
 import { isSeen } from './seen';
 import { sensitiveKind } from './secrets';
 import { isField, walk, type Field } from './walk';
@@ -60,14 +61,6 @@ export function isEmpty(el: Field): boolean {
   // The first choice of a list is where every list starts. It is no answer, whatever its value is.
   if (el.tagName === 'SELECT') return (el as HTMLSelectElement).selectedIndex <= 0;
   return el.value === '';
-}
-
-export function radios(el: HTMLInputElement): HTMLInputElement[] {
-  if (el.name === '') return [el];
-  const root = el.form ?? (el.getRootNode() as Document | ShadowRoot);
-  return [...root.querySelectorAll<HTMLInputElement>('input[type="radio"]')].filter(
-    ({ name, form }) => name === el.name && form === el.form,
-  );
 }
 
 /** Whether what is typed here would be posted to another site. */
